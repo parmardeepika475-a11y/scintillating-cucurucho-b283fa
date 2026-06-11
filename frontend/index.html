@@ -1,0 +1,1334 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no">
+  <title>KiranaAI | Bargaining Discount Feature</title>
+  
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/swiper@11/swiper-bundle.min.css" />
+  <script src="https://cdn.jsdelivr.net/npm/swiper@11/swiper-bundle.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1"></script>
+  
+  <style>
+    * { font-family: 'Inter', sans-serif; scroll-behavior: smooth; }
+    
+    body {
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 50%, #f093fb 100%);
+      min-height: 100vh;
+      background-attachment: fixed;
+      transition: all 0.3s ease;
+    }
+    
+    body.dark-mode {
+      background: linear-gradient(135deg, #0f0c29 0%, #302b63 50%, #24243e 100%);
+    }
+    
+    body.dark-mode .glass-card { background: rgba(0, 0, 0, 0.4); border-color: rgba(255,255,255,0.1); }
+    body.dark-mode .product-card { background: rgba(30,30,45,0.95); color: white; }
+    
+    /* Bargaining Button Animation */
+    @keyframes shake {
+      0%,100% { transform: translateX(0); }
+      25% { transform: translateX(-5px); }
+      75% { transform: translateX(5px); }
+    }
+    
+    .bargain-shake {
+      animation: shake 0.3s ease-in-out;
+    }
+    
+    @keyframes moneyExplode {
+      0% { opacity: 1; transform: scale(0.5) translateY(0); }
+      100% { opacity: 0; transform: scale(1.5) translateY(-50px); }
+    }
+    
+    .money-particle {
+      position: fixed;
+      pointer-events: none;
+      z-index: 1000;
+      font-size: 20px;
+      animation: moneyExplode 0.8s ease-out forwards;
+    }
+    
+    .discount-badge {
+      animation: pulseGlow 0.5s ease-out;
+    }
+    
+    @keyframes pulseGlow {
+      0% { transform: scale(1); box-shadow: 0 0 0 0 rgba(34,197,94,0.5); }
+      50% { transform: scale(1.05); box-shadow: 0 0 0 15px rgba(34,197,94,0.3); }
+      100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(34,197,94,0); }
+    }
+    
+    /* Template Cards */
+    .template-card {
+      background: rgba(255, 255, 255, 0.2);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      border-radius: 28px;
+      transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+      cursor: pointer;
+      overflow: hidden;
+      position: relative;
+    }
+    
+    .template-card:hover {
+      transform: translateY(-8px) scale(1.02);
+      background: rgba(255, 255, 255, 0.3);
+      box-shadow: 0 20px 35px rgba(0, 0, 0, 0.2);
+    }
+    
+    .template-card::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: -100%;
+      width: 100%;
+      height: 100%;
+      background: linear-gradient(90deg, transparent, rgba(255,255,255,0.2), transparent);
+      transition: left 0.5s ease;
+    }
+    
+    .template-card:hover::before { left: 100%; }
+    
+    .template-icon {
+      width: 60px;
+      height: 60px;
+      border-radius: 30px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 12px;
+      transition: all 0.3s;
+    }
+    
+    .template-card:hover .template-icon { transform: scale(1.1) rotate(5deg); }
+    
+    .template-items {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 12px;
+    }
+    
+    .template-badge {
+      background: rgba(255,255,255,0.15);
+      border-radius: 20px;
+      padding: 4px 10px;
+      font-size: 10px;
+      color: white;
+      transition: all 0.2s;
+    }
+    
+    .template-card:hover .template-badge { background: rgba(34,197,94,0.5); }
+    
+    .bargain-btn {
+      transition: all 0.3s ease;
+    }
+    
+    .bargain-btn:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+      transform: none;
+    }
+    
+    /* Delivery Tracker */
+    .delivery-tracker { position: relative; padding: 20px 0; }
+    .tracker-path { position: relative; height: 4px; background: linear-gradient(90deg, #22c55e, #eab308, #ef4444); border-radius: 4px; margin: 30px 0; }
+    .tracker-progress { position: absolute; top: 0; left: 0; height: 100%; background: #22c55e; border-radius: 4px; width: 0%; transition: width 0.5s ease; }
+    .tracker-marker { position: absolute; top: 50%; transform: translate(-50%, -50%); width: 40px; height: 40px; border-radius: 50%; display: flex; align-items: center; justify-content: center; z-index: 10; }
+    .tracker-marker.store { left: 0; background: #22c55e; box-shadow: 0 0 0 4px rgba(34,197,94,0.3); }
+    .tracker-marker.customer { left: 100%; background: #ef4444; box-shadow: 0 0 0 4px rgba(239,68,68,0.3); }
+    .moving-scooter { position: absolute; top: 50%; transform: translate(-50%, -50%); z-index: 20; width: 50px; height: 50px; background: linear-gradient(135deg, #f59e0b, #d97706); border-radius: 50%; display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 15px rgba(245,158,11,0.4); transition: left 0.1s linear; cursor: pointer; }
+    .moving-scooter i { font-size: 28px; color: white; animation: bounce 0.5s infinite ease; }
+    @keyframes bounce { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-5px); } }
+    
+    .pulse-ring { position: absolute; width: 100%; height: 100%; border-radius: 50%; background: rgba(245,158,11,0.4); animation: pulse-ring 1.5s infinite; }
+    @keyframes pulse-ring { 0% { transform: scale(0.8); opacity: 0.5; } 100% { transform: scale(1.5); opacity: 0; } }
+    
+    .countdown-timer { background: rgba(0,0,0,0.6); backdrop-filter: blur(8px); border-radius: 50px; padding: 8px 16px; display: inline-flex; align-items: center; gap: 8px; }
+    
+    /* Budget Card */
+    .budget-card { transition: all 0.3s ease; }
+    .budget-exceed { animation: budgetPulse 0.8s ease-in-out infinite; border: 2px solid #ef4444 !important; box-shadow: 0 0 0 3px rgba(239,68,68,0.3); }
+    .budget-ok { border: 2px solid #22c55e !important; background: rgba(34,197,94,0.1); }
+    
+    @keyframes budgetPulse {
+      0%,100% { box-shadow: 0 0 0 0 rgba(239,68,68,0.4); border-color: #ef4444; }
+      50% { box-shadow: 0 0 0 8px rgba(239,68,68,0); border-color: #dc2626; }
+    }
+    
+    .range-slider { -webkit-appearance: none; width: 100%; height: 6px; border-radius: 5px; background: linear-gradient(90deg, #22c55e, #eab308, #ef4444); outline: none; }
+    .range-slider::-webkit-slider-thumb { -webkit-appearance: none; width: 20px; height: 20px; border-radius: 50%; background: white; border: 2px solid #22c55e; cursor: pointer; box-shadow: 0 2px 10px rgba(0,0,0,0.2); transition: all 0.2s; }
+    .range-slider::-webkit-slider-thumb:hover { transform: scale(1.2); }
+    
+    /* Scratch Card */
+    .scratch-modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.7); backdrop-filter: blur(12px); z-index: 300; align-items: center; justify-content: center; }
+    .scratch-modal.active { display: flex; }
+    .scratch-card-container { background: linear-gradient(135deg, #667eea, #764ba2); border-radius: 32px; padding: 20px; box-shadow: 0 25px 50px rgba(0,0,0,0.3); animation: scaleIn 0.4s cubic-bezier(0.4,0,0.2,1); }
+    @keyframes scaleIn { from { transform: scale(0.8); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+    .scratch-canvas-wrapper { position: relative; width: 300px; height: 300px; margin: 0 auto; cursor: pointer; border-radius: 20px; overflow: hidden; box-shadow: 0 10px 30px rgba(0,0,0,0.2); }
+    #scratchCanvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; cursor: crosshair; z-index: 2; }
+    .scratch-reveal { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; background: linear-gradient(135deg, #fbbf24, #f59e0b); border-radius: 20px; z-index: 1; }
+    .scratch-reveal i { font-size: 48px; color: white; margin-bottom: 10px; animation: bounce 0.5s ease; }
+    .scratch-reveal h3 { font-size: 28px; font-weight: bold; color: white; text-shadow: 2px 2px 4px rgba(0,0,0,0.2); }
+    
+    /* Glassmorphism */
+    .glass-card { background: rgba(255,255,255,0.15); backdrop-filter: blur(12px); border: 1px solid rgba(255,255,255,0.2); border-radius: 24px; transition: all 0.3s cubic-bezier(0.4,0,0.2,1); }
+    .glass-card:hover { transform: translateY(-3px); background: rgba(255,255,255,0.22); }
+    
+    .product-card { background: rgba(255,255,255,0.95); border-radius: 20px; transition: all 0.3s cubic-bezier(0.4,0,0.2,1); animation: fadeScaleUp 0.5s ease; overflow: hidden; }
+    .product-card:hover { transform: translateY(-6px) scale(1.02); box-shadow: 0 20px 35px rgba(0,0,0,0.15); }
+    
+    @keyframes fadeScaleUp { from { opacity: 0; transform: scale(0.95) translateY(20px); } to { opacity: 1; transform: scale(1) translateY(0); } }
+    @keyframes pulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.05); } }
+    
+    .category-card { background: rgba(255,255,255,0.2); backdrop-filter: blur(10px); border: 1px solid rgba(255,255,255,0.25); border-radius: 30px; transition: all 0.3s cubic-bezier(0.4,0,0.2,1); cursor: pointer; }
+    .category-card:hover { transform: translateY(-5px); background: rgba(255,255,255,0.35); }
+    .category-card.active { background: linear-gradient(135deg, #22c55e, #16a34a); border-color: transparent; box-shadow: 0 10px 25px rgba(34,197,94,0.3); }
+    .category-card i, .category-card p { color: white; }
+    
+    .btn-premium { background: linear-gradient(135deg, #22c55e, #16a34a); border-radius: 40px; padding: 10px 20px; font-weight: 600; transition: all 0.3s; box-shadow: 0 4px 15px rgba(34,197,94,0.3); }
+    .btn-premium:hover { transform: translateY(-2px); box-shadow: 0 8px 25px rgba(34,197,94,0.4); }
+    
+    .btn-khata { background: linear-gradient(135deg, #8b5cf6, #7c3aed); border-radius: 40px; padding: 6px 12px; font-weight: 600; transition: all 0.3s; }
+    .btn-khata:hover { transform: translateY(-2px); box-shadow: 0 4px 15px rgba(139,92,246,0.4); }
+    
+    .quantity-control { display: flex; align-items: center; gap: 10px; background: linear-gradient(135deg, #22c55e, #16a34a); border-radius: 30px; padding: 4px 12px; }
+    .quantity-control button { background: white; border: none; width: 28px; height: 28px; border-radius: 20px; cursor: pointer; font-weight: bold; color: #22c55e; transition: all 0.2s; }
+    .quantity-control button:hover { transform: scale(1.05); }
+    .quantity-control span { color: white; font-weight: 600; font-size: 14px; min-width: 24px; text-align: center; }
+    
+    .add-to-cart-btn { background: linear-gradient(135deg, #22c55e, #16a34a); color: white; border-radius: 30px; padding: 6px 14px; font-size: 12px; font-weight: 600; cursor: pointer; transition: all 0.2s; }
+    
+    .whatsapp-share-btn { background: linear-gradient(135deg, #25D366, #128C7E); border-radius: 40px; padding: 10px 20px; font-weight: 600; transition: all 0.3s; box-shadow: 0 4px 15px rgba(37,211,102,0.3); }
+    .whatsapp-share-btn:hover { transform: translateY(-2px); box-shadow: 0 8px 25px rgba(37,211,102,0.4); }
+    
+    /* Cart Sidebar */
+    .cart-sidebar { position: fixed; right: -420px; top: 0; width: 420px; height: 100vh; background: rgba(255,255,255,0.98); backdrop-filter: blur(20px); z-index: 1000; transition: right 0.3s cubic-bezier(0.4,0,0.2,1); display: flex; flex-direction: column; }
+    .cart-sidebar.open { right: 0; }
+    .cart-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.4); backdrop-filter: blur(8px); z-index: 999; display: none; }
+    .cart-overlay.open { display: block; }
+    
+    .floating-cart { position: fixed; bottom: 90px; right: 20px; background: linear-gradient(135deg, #22c55e, #16a34a); width: 64px; height: 64px; border-radius: 32px; display: flex; align-items: center; justify-content: center; cursor: pointer; z-index: 90; box-shadow: 0 10px 30px rgba(34,197,94,0.4); transition: all 0.3s cubic-bezier(0.4,0,0.2,1); }
+    .floating-cart:hover { transform: scale(1.08) rotate(5deg); }
+    .cart-badge-count { position: absolute; top: -6px; right: -6px; background: #ff4757; color: white; font-size: 11px; width: 22px; height: 22px; border-radius: 11px; display: flex; align-items: center; justify-content: center; animation: pulse 1s infinite; }
+    
+    .bottom-nav { position: fixed; bottom: 0; left: 0; right: 0; background: rgba(0,0,0,0.5); backdrop-filter: blur(20px); border-top: 1px solid rgba(255,255,255,0.15); padding: 12px 24px 22px; z-index: 80; display: flex; justify-content: space-around; }
+    .nav-item { display: flex; flex-direction: column; align-items: center; gap: 6px; cursor: pointer; transition: all 0.3s cubic-bezier(0.4,0,0.2,1); color: rgba(255,255,255,0.7); }
+    .nav-item.active { color: #22c55e; transform: translateY(-3px); }
+    
+    .search-bar { background: rgba(255,255,255,0.2); backdrop-filter: blur(12px); border-radius: 40px; padding: 12px 20px; border: 1px solid rgba(255,255,255,0.25); transition: all 0.3s; }
+    .search-bar:focus-within { transform: scale(1.01); background: rgba(255,255,255,0.3); }
+    .search-bar input { color: white; background: transparent; border: none; outline: none; width: 100%; }
+    .search-bar input::placeholder { color: rgba(255,255,255,0.6); }
+    
+    .delivery-map { height: 220px; border-radius: 20px; overflow: hidden; margin-top: 16px; border: 1px solid rgba(255,255,255,0.3); background: #1a1a2e; }
+    .tracker-container { background: rgba(255,255,255,0.2); backdrop-filter: blur(16px); border-radius: 32px; padding: 24px; border: 1px solid rgba(255,255,255,0.25); }
+    .theme-toggle { background: rgba(255,255,255,0.2); backdrop-filter: blur(8px); border-radius: 30px; padding: 8px 16px; cursor: pointer; display: flex; align-items: center; gap: 8px; transition: all 0.2s; }
+    
+    .modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.5); backdrop-filter: blur(8px); z-index: 200; align-items: center; justify-content: center; }
+    .modal.active { display: flex; animation: fadeIn 0.3s ease; }
+    .modal-content { background: white; border-radius: 28px; max-width: 500px; width: 90%; max-height: 85vh; overflow-y: auto; padding: 24px; }
+    
+    .swiper-slide { transition: all 0.3s; }
+    .swiper-pagination-bullet-active { background: #22c55e !important; }
+    
+    ::-webkit-scrollbar { width: 5px; }
+    ::-webkit-scrollbar-track { background: rgba(255,255,255,0.1); border-radius: 10px; }
+    ::-webkit-scrollbar-thumb { background: #22c55e; border-radius: 10px; }
+    
+    input, select, textarea { background: white !important; color: #1f2937 !important; border: 1px solid #d1d5db !important; border-radius: 14px !important; padding: 12px 16px !important; font-size: 14px !important; outline: none !important; }
+    input:focus { border-color: #22c55e !important; box-shadow: 0 0 0 3px rgba(34,197,94,0.15) !important; }
+    
+    .toast { animation: slideInRight 0.3s ease; }
+    @keyframes slideInRight { from { transform: translateX(100px); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+  </style>
+</head>
+<body>
+
+<!-- ==================== LOGIN/SIGNUP SECTION ==================== -->
+<div id="authSection" class="flex items-center justify-center p-4 min-h-screen">
+  <div class="w-full max-w-md">
+    <div class="text-center mb-8 animate-bounce">
+      <div class="bg-white/20 backdrop-blur-sm w-24 h-24 rounded-3xl flex items-center justify-center mx-auto mb-5 shadow-2xl border border-white/30">
+        <i class="fas fa-leaf text-white text-5xl"></i>
+      </div>
+      <h1 class="text-5xl font-black text-white tracking-tight">Kirana<span class="text-green-300">AI</span></h1>
+      <p class="text-white/80 text-sm mt-2">Premium Grocery Delivery</p>
+    </div>
+    <div class="auth-card p-6 md:p-8">
+      <div class="text-center mb-6">
+        <div class="bg-gradient-to-r from-green-500 to-emerald-600 w-20 h-20 rounded-2xl flex items-center justify-center mx-auto mb-4 shadow-xl">
+          <i class="fas fa-store text-white text-3xl"></i>
+        </div>
+        <h2 id="formTitle" class="text-3xl font-bold text-white">Welcome Back!</h2>
+        <p id="formSubtitle" class="text-white/70 text-sm mt-1">Login to your account</p>
+      </div>
+      
+      <div id="loginForm">
+        <div class="mb-4"><label class="block text-sm font-medium text-white/80 mb-2"><i class="fas fa-phone-alt text-green-400 mr-2"></i> Mobile Number</label><input type="tel" id="loginPhone" placeholder="Enter 10 digit mobile number" class="w-full"></div>
+        <div class="mb-5"><label class="block text-sm font-medium text-white/80 mb-2"><i class="fas fa-lock text-green-400 mr-2"></i> Password</label><input type="password" id="loginPassword" placeholder="Enter your password" class="w-full"></div>
+        <button id="loginBtn" class="btn-premium w-full text-white text-lg"><i class="fas fa-sign-in-alt mr-2"></i> Login</button>
+        <p class="text-center text-sm text-white/70 mt-5">Don't have an account? <button id="showSignupBtn" class="text-green-400 font-semibold hover:underline">Sign Up</button></p>
+      </div>
+      
+      <div id="signupForm" class="hidden">
+        <div class="mb-3"><label class="block text-sm font-medium text-white/80 mb-2"><i class="fas fa-user text-green-400 mr-2"></i> Full Name</label><input type="text" id="signupName" placeholder="Enter your full name" class="w-full"></div>
+        <div class="mb-3"><label class="block text-sm font-medium text-white/80 mb-2"><i class="fas fa-phone-alt text-green-400 mr-2"></i> Mobile Number</label><input type="tel" id="signupPhone" placeholder="Enter 10 digit mobile number" class="w-full"></div>
+        <div class="mb-3"><label class="block text-sm font-medium text-white/80 mb-2"><i class="fas fa-lock text-green-400 mr-2"></i> Password</label><input type="password" id="signupPassword" placeholder="Create password (min 6 characters)" class="w-full"></div>
+        <div class="mb-4"><label class="block text-sm font-medium text-white/80 mb-2"><i class="fas fa-check-circle text-green-400 mr-2"></i> Confirm Password</label><input type="password" id="signupConfirmPassword" placeholder="Confirm your password" class="w-full"></div>
+        <button id="signupBtn" class="btn-premium w-full text-white text-lg"><i class="fas fa-user-plus mr-2"></i> Create Account</button>
+        <p class="text-center text-sm text-white/70 mt-5">Already have an account? <button id="showLoginBtn" class="text-green-400 font-semibold hover:underline">Login</button></p>
+      </div>
+      
+      <div class="mt-6 pt-4 border-t border-white/20">
+        <p class="text-xs text-white/60 text-center mb-2"><i class="fas fa-info-circle"></i> Demo Accounts</p>
+        <div class="flex flex-wrap justify-center gap-2 text-xs">
+          <div class="bg-white/10 rounded-xl px-3 py-2"><span class="font-semibold">Customer:</span><br>📱 9876543210<br>🔑 customer123</div>
+          <div class="bg-white/10 rounded-xl px-3 py-2"><span class="font-semibold">Merchant:</span><br>📱 9999999999<br>🔑 merchant123</div>
+        </div>
+      </div>
+    </div>
+    <p class="text-center text-white/50 text-xs mt-6"><i class="fas fa-shield-alt mr-1"></i> Your data is secure with us</p>
+  </div>
+</div>
+
+<!-- ==================== SCRATCH CARD MODAL ==================== -->
+<div id="scratchModal" class="scratch-modal">
+  <div class="scratch-card-container">
+    <div class="scratch-canvas-wrapper">
+      <canvas id="scratchCanvas" width="300" height="300"></canvas>
+      <div class="scratch-reveal" id="scratchReveal" style="display: none;">
+        <i class="fas fa-trophy"></i>
+        <h3>🎉 You Won! 🎉</h3>
+        <p class="text-2xl font-bold text-yellow-300">+50 Kirana Coins</p>
+        <p class="text-sm mt-2">✨ Coins added to your account ✨</p>
+      </div>
+    </div>
+    <p class="text-white/80 text-center mt-4 text-sm"><i class="fas fa-hand-peace mr-1"></i> Scratch the card to reveal your reward!</p>
+    <button id="closeScratchBtn" class="bg-white/20 hover:bg-white/30 text-white px-6 py-2 rounded-full mt-4 w-full transition">Close</button>
+  </div>
+</div>
+
+<!-- ==================== MAIN APP CONTENT ==================== -->
+<div id="appContent" class="hidden">
+
+<!-- Cart Sidebar -->
+<div id="cartOverlay" class="cart-overlay"></div>
+<div id="cartSidebar" class="cart-sidebar">
+  <div class="p-5 border-b border-white/20 flex justify-between items-center"><div><h2 class="text-2xl font-bold text-gray-800 dark:text-white"><i class="fas fa-shopping-bag text-green-500 mr-2"></i>Your Cart</h2><p class="text-xs text-gray-500">Free delivery on orders above ₹199</p></div><button id="closeCartBtn" class="text-gray-400 text-3xl">&times;</button></div>
+  <div id="cartItemsList" class="flex-1 overflow-y-auto p-5 space-y-3"></div>
+  
+  <!-- Bargaining Discount Button -->
+  <div class="px-5 pt-2 pb-2">
+    <button id="bargainBtn" class="bargain-btn w-full bg-gradient-to-r from-orange-500 to-red-500 hover:from-orange-600 hover:to-red-600 text-white py-3 rounded-xl font-semibold transition-all duration-300 flex items-center justify-center gap-2 shadow-lg">
+      <i class="fas fa-handshake fa-lg"></i>
+      <span>🫱 Bhaiya, thoda kam karo! 🤝</span>
+      <i class="fas fa-tag fa-lg"></i>
+    </button>
+    <div id="bargainStatus" class="text-center mt-2 text-xs text-white/70 hidden">
+      <i class="fas fa-check-circle text-green-400"></i> Discount applied!
+    </div>
+  </div>
+  
+  <!-- Budget Predictor Component -->
+  <div class="px-5 pt-2 pb-3">
+    <div class="budget-card glass-card p-3 rounded-xl transition-all duration-300" id="budgetCard">
+      <div class="flex justify-between items-center mb-2">
+        <span class="text-white text-sm font-medium"><i class="fas fa-chart-line mr-1 text-green-400"></i> Smart Budget</span>
+        <span id="budgetStatusIcon" class="text-green-400"><i class="fas fa-check-circle"></i></span>
+      </div>
+      <div class="relative">
+        <input type="range" id="budgetSlider" class="range-slider w-full" min="100" max="5000" step="50" value="1000">
+        <div class="flex justify-between text-white/60 text-xs mt-1">
+          <span>₹100</span>
+          <span id="budgetValue" class="font-bold text-green-400">₹1,000</span>
+          <span>₹5,000</span>
+        </div>
+      </div>
+      <div id="budgetMessage" class="mt-2 text-xs text-center font-medium transition-all">
+        <span id="budgetText">Set your budget to track spending</span>
+      </div>
+    </div>
+  </div>
+  
+  <div class="p-5 border-t bg-gray-50/50">
+    <div class="space-y-2 mb-4">
+      <div class="flex justify-between"><span>Subtotal</span><span id="cartSubtotal">₹0</span></div>
+      <div class="flex justify-between text-green-600"><span>Discount (5%)</span><span id="cartDiscount">-₹0</span></div>
+      <div class="flex justify-between"><span>GST (5%)</span><span id="cartGst">₹0</span></div>
+      <div class="flex justify-between pt-2 border-t text-lg font-bold"><span>Total</span><span id="cartTotal" class="text-green-600">₹0</span></div>
+    </div>
+    <div class="flex gap-2">
+      <button id="checkoutBtn" class="btn-premium flex-1">Place Order →</button>
+      <button id="whatsappShareBtn" class="whatsapp-share-btn flex-1 flex items-center justify-center gap-2"><i class="fab fa-whatsapp text-lg"></i> Share</button>
+    </div>
+  </div>
+</div>
+
+<!-- Floating Cart -->
+<div id="floatingCart" class="floating-cart"><i class="fas fa-shopping-bag text-white text-2xl"></i><span id="cartFloatBadge" class="cart-badge-count hidden">0</span></div>
+
+<!-- Bottom Navigation -->
+<div class="bottom-nav">
+  <div class="nav-item active" data-nav="home"><i class="fas fa-home"></i><span>Home</span></div>
+  <div class="nav-item" data-nav="shop"><i class="fas fa-store"></i><span>Shop</span></div>
+  <div class="nav-item" data-nav="track"><i class="fas fa-truck"></i><span>Track</span></div>
+  <div class="nav-item" data-nav="merchant"><i class="fas fa-store-alt"></i><span>Merchant</span></div>
+  <div class="nav-item" data-nav="profile"><i class="fas fa-user"></i><span>Profile</span></div>
+</div>
+
+<!-- Main Container -->
+<div class="max-w-7xl mx-auto px-4 pb-28 pt-5">
+
+<!-- Header Premium -->
+<div class="flex justify-between items-center mb-6 flex-wrap gap-3">
+  <div>
+    <h1 class="text-4xl font-black text-white"><span class="text-green-300">Kirana</span><span>AI</span></h1>
+    <p class="text-sm text-white/70 mt-1"><i class="fas fa-bolt text-green-300 text-xs mr-1"></i> Delivery in 10 minutes</p>
+  </div>
+  <div class="flex gap-3">
+    <div class="theme-toggle" id="themeToggle"><i id="themeIcon" class="fas fa-moon text-white"></i><span id="themeText" class="text-white text-xs">Dark</span></div>
+    <button id="openAdminBtn" class="bg-purple-500/80 backdrop-blur-sm rounded-full px-4 py-2 text-white text-sm font-semibold transition hover:scale-105"><i class="fas fa-cog mr-1"></i>Admin</button>
+    <button id="openTemplateManagerBtn" class="bg-indigo-500/80 backdrop-blur-sm rounded-full px-4 py-2 text-white text-sm font-semibold transition hover:scale-105"><i class="fas fa-layer-group mr-1"></i>Templates</button>
+    <button id="langToggle" class="bg-white/20 backdrop-blur-sm rounded-full px-4 py-2 text-white text-sm font-semibold transition hover:scale-105">हिंदी</button>
+    <button id="logoutMainBtn" class="bg-red-500/80 backdrop-blur-sm rounded-full px-4 py-2 text-white text-sm font-semibold transition hover:scale-105"><i class="fas fa-sign-out-alt mr-1"></i>Logout</button>
+  </div>
+</div>
+
+<!-- Loyalty Points Banner -->
+<div class="glass-card rounded-2xl p-4 mb-5 flex items-center justify-between">
+  <div class="flex items-center gap-3"><div class="bg-yellow-400/20 p-2 rounded-full"><i class="fas fa-coins text-yellow-400 text-xl"></i></div><span class="text-white font-medium">Kirana Coins:</span><span id="loyaltyPoints" class="text-yellow-400 font-bold text-2xl">0</span></div>
+  <div class="text-white/70 text-xs"><i class="fas fa-gift mr-1"></i> 100 coins = ₹10 off</div>
+</div>
+
+<!-- Quick Parchi Templates Section -->
+<div class="mb-6">
+  <div class="flex justify-between items-center mb-4">
+    <h2 class="font-bold text-2xl text-white flex items-center gap-2"><i class="fas fa-bolt text-yellow-400"></i> Quick Parchi Templates</h2>
+    <button id="addNewTemplateBtn" class="bg-green-500/30 hover:bg-green-500 text-white px-3 py-1.5 rounded-full text-sm transition"><i class="fas fa-plus mr-1"></i>Add Template</button>
+  </div>
+  <div id="templatesContainer" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+</div>
+
+<!-- Featured Swiper Slider -->
+<div class="mb-6">
+  <div class="swiper mySwiper rounded-2xl overflow-hidden">
+    <div class="swiper-wrapper">
+      <div class="swiper-slide"><div class="glass-card p-5 text-center"><i class="fas fa-tag text-4xl text-green-400 mb-2"></i><p class="text-white font-bold text-lg">20% Off on First Order</p><p class="text-white/60 text-sm">Use Code: FIRST20</p></div></div>
+      <div class="swiper-slide"><div class="glass-card p-5 text-center"><i class="fas fa-handshake text-4xl text-orange-400 mb-2"></i><p class="text-white font-bold text-lg">Bargain with Bhaiya!</p><p class="text-white/60 text-sm">Get ₹50 discount</p></div></div>
+      <div class="swiper-slide"><div class="glass-card p-5 text-center"><i class="fas fa-truck-fast text-4xl text-green-400 mb-2"></i><p class="text-white font-bold text-lg">Live Tracking</p><p class="text-white/60 text-sm">Watch your delivery arrive!</p></div></div>
+      <div class="swiper-slide"><div class="glass-card p-5 text-center"><i class="fas fa-gift text-4xl text-yellow-400 mb-2"></i><p class="text-white font-bold text-lg">Scratch & Win</p><p class="text-white/60 text-sm">Get upto 100 coins!</p></div></div>
+    </div>
+    <div class="swiper-pagination"></div>
+  </div>
+</div>
+
+<!-- Location Bar -->
+<div class="glass-card rounded-2xl p-4 mb-5 flex items-center gap-3">
+  <div class="bg-white/20 p-3 rounded-full"><i class="fas fa-map-marker-alt text-white text-lg"></i></div>
+  <div class="flex-1"><p class="text-[10px] text-white/70 uppercase tracking-wider">Delivering to</p><p id="deliveryAddress" class="font-semibold text-white">Select address</p></div>
+  <button id="detectLocationBtn" class="bg-white/20 backdrop-blur-sm text-white text-sm font-semibold px-5 py-2 rounded-full border border-white/30 transition hover:scale-105"><i class="fas fa-location-dot mr-1"></i> Detect</button>
+</div>
+
+<!-- Search Bar -->
+<div class="search-bar mb-5 flex items-center gap-3">
+  <i class="fas fa-search text-white/70 text-lg"></i>
+  <input type="text" id="searchInput" placeholder="Search groceries...">
+  <button id="voiceSearchBtn" class="bg-white/20 p-2 rounded-full transition hover:bg-white/30"><i class="fas fa-microphone text-white"></i></button>
+  <label for="photoUpload" class="bg-white/20 p-2 rounded-full cursor-pointer transition hover:bg-white/30"><i class="fas fa-camera text-white"></i></label>
+  <input type="file" id="photoUpload" accept="image/*" class="hidden">
+</div>
+<div id="aiParsingMsg" class="hidden bg-green-500/30 rounded-xl p-2 text-center text-sm text-white"><i class="fas fa-microchip animate-spin mr-2"></i> AI is reading your parchi...</div>
+
+<!-- Categories -->
+<div class="mb-6"><h2 class="font-bold text-2xl text-white mb-4 flex items-center gap-2"><i class="fas fa-grid-2 text-green-400"></i> Shop by Category</h2><div id="categoriesList" class="flex gap-3 overflow-x-auto pb-3"></div></div>
+
+<!-- Products Grid -->
+<div id="shopSection"><h2 class="font-bold text-2xl text-white mb-4 flex items-center gap-2"><i class="fas fa-fire text-orange-400"></i> Popular Products</h2><div id="productsGrid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4"></div></div>
+
+<!-- ==================== TRACKER SECTION ==================== -->
+<div id="trackerSection" class="hidden">
+  <div class="tracker-container">
+    <div class="flex justify-between items-center mb-4">
+      <h2 class="font-bold text-xl text-white"><i class="fas fa-truck-fast text-green-400 mr-2"></i>Live Delivery Tracker</h2>
+      <span id="trackerOrderId" class="text-xs bg-white/20 px-3 py-1.5 rounded-full text-white">#ORD</span>
+    </div>
+    
+    <!-- Status Steps -->
+    <div id="trackerSteps" class="flex justify-between mb-6">
+      <div class="tracker-step text-center flex-1" data-status="placed"><div class="tracker-icon w-10 h-10 rounded-full bg-white/20 flex items-center justify-center mx-auto mb-2"><i class="fas fa-shopping-cart"></i></div><div class="tracker-title text-white text-xs">Order Placed</div><div class="tracker-time text-white/50 text-xs" id="placedTime">-</div></div>
+      <div class="tracker-step text-center flex-1" data-status="accepted"><div class="tracker-icon w-10 h-10 rounded-full bg-white/20 flex items-center justify-center mx-auto mb-2"><i class="fas fa-check-circle"></i></div><div class="tracker-title text-white text-xs">Confirmed</div><div class="tracker-time text-white/50 text-xs" id="acceptedTime">-</div></div>
+      <div class="tracker-step text-center flex-1" data-status="packed"><div class="tracker-icon w-10 h-10 rounded-full bg-white/20 flex items-center justify-center mx-auto mb-2"><i class="fas fa-box"></i></div><div class="tracker-title text-white text-xs">Packed</div><div class="tracker-time text-white/50 text-xs" id="packedTime">-</div></div>
+      <div class="tracker-step text-center flex-1" data-status="delivery"><div class="tracker-icon w-10 h-10 rounded-full bg-white/20 flex items-center justify-center mx-auto mb-2"><i class="fas fa-truck"></i></div><div class="tracker-title text-white text-xs">Out for Delivery</div><div class="tracker-time text-white/50 text-xs" id="deliveryTime">-</div></div>
+    </div>
+    
+    <!-- Animated Delivery Tracker -->
+    <div id="animatedTracker" class="hidden">
+      <div class="glass-card p-5 mb-4">
+        <div class="flex justify-between items-center mb-3">
+          <div class="flex items-center gap-2"><i class="fas fa-motorcycle text-orange-400 text-xl animate-bounce"></i><span class="text-white font-semibold">Delivery Partner: <span id="riderName">Ramesh Kumar</span></span></div>
+          <div class="countdown-timer" id="countdownTimer"><i class="fas fa-hourglass-half text-yellow-400"></i><span id="timerMinutes" class="text-white font-bold">10</span><span class="text-white">min</span><span id="timerSeconds" class="text-white font-bold">00</span><span class="text-white">sec</span></div>
+        </div>
+        <div class="delivery-tracker">
+          <div class="tracker-path"><div class="tracker-progress" id="trackerProgress"></div><div class="tracker-marker store"><i class="fas fa-store text-white text-lg"></i></div><div class="tracker-marker customer"><i class="fas fa-home text-white text-lg"></i></div><div class="moving-scooter" id="movingScooter"><div class="pulse-ring"></div><i class="fas fa-motorcycle"></i></div></div>
+        </div>
+        <div class="flex justify-between text-white/60 text-xs mt-3"><span><i class="fas fa-store"></i> Kirana Store</span><span><i class="fas fa-home"></i> Your Location</span></div>
+      </div>
+      <div id="deliveryPartnerCard" class="glass-card p-4 flex items-center gap-3"><div class="bg-gradient-to-r from-green-500 to-emerald-500 w-12 h-12 rounded-full flex items-center justify-center animate-pulse"><i class="fas fa-motorcycle text-white text-xl"></i></div><div class="flex-1"><p class="text-white font-semibold" id="riderDetailName">Ramesh Kumar</p><p class="text-white/60 text-xs" id="riderDetailPhone">+91 98765 43210</p></div><button id="callRiderBtn" class="bg-green-500/30 hover:bg-green-500 text-white px-4 py-2 rounded-full text-sm transition"><i class="fas fa-phone mr-1"></i> Call</button><button id="whatsappTrackBtn" class="bg-green-700/30 hover:bg-green-700 text-white px-4 py-2 rounded-full text-sm transition"><i class="fab fa-whatsapp mr-1"></i> Track</button></div>
+    </div>
+    
+    <div id="trackerMap" class="delivery-map"></div>
+    <button id="cancelOrderBtn" class="w-full mt-5 bg-red-500/80 text-white py-3 rounded-xl font-semibold hidden">Cancel Order</button>
+  </div>
+</div>
+
+<!-- ==================== MERCHANT PANEL ==================== -->
+<div id="merchantSection" class="hidden">
+  <div class="grid grid-cols-4 gap-3 mb-6">
+    <div class="glass-card p-3 text-center"><p class="text-white/70 text-xs">Total Orders</p><p class="text-xl font-bold text-white" id="merchantTotalOrders">0</p></div>
+    <div class="glass-card p-3 text-center"><p class="text-white/70 text-xs">Pending</p><p class="text-xl font-bold text-orange-300" id="merchantPendingOrders">0</p></div>
+    <div class="glass-card p-3 text-center"><p class="text-white/70 text-xs">Delivered</p><p class="text-xl font-bold text-green-300" id="merchantDeliveredOrders">0</p></div>
+    <div class="glass-card p-3 text-center"><p class="text-white/70 text-xs">Total Khata</p><p class="text-xl font-bold text-purple-300" id="totalKhataAmount">₹0</p></div>
+  </div>
+  
+  <div class="flex gap-2 mb-4 border-b border-white/20">
+    <button id="merchantOrdersTab" class="px-4 py-2 rounded-t-xl text-white font-semibold border-b-2 border-green-500 transition">📦 Orders</button>
+    <button id="merchantKhataTab" class="px-4 py-2 rounded-t-xl text-white/70 font-semibold hover:text-white transition">📒 Khata Book (Udhari)</button>
+  </div>
+  
+  <div id="merchantOrdersPanel">
+    <div class="flex justify-between items-center mb-4"><h2 class="font-bold text-xl text-white">Incoming Orders</h2><select id="merchantFilter" class="bg-white/20 rounded-xl px-3 py-2 text-white text-sm"><option value="all">All Orders</option><option value="pending">Pending</option><option value="accepted">Accepted</option><option value="packed">Packed</option><option value="out_for_delivery">Out for Delivery</option></select></div>
+    <div id="merchantOrdersList" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+  </div>
+  
+  <div id="merchantKhataPanel" class="hidden">
+    <div class="glass-card p-5">
+      <div class="flex justify-between items-center mb-4"><h2 class="font-bold text-xl text-white"><i class="fas fa-book text-purple-400 mr-2"></i>Udhari Khata (Credit Ledger)</h2><div class="flex gap-2"><input type="text" id="khataSearch" placeholder="Search customer..." class="text-sm py-1 px-3 rounded-full w-40"><i class="fas fa-search text-white/50 self-center"></i></div></div>
+      <div class="overflow-x-auto"><table class="w-full"><thead class="bg-white/10 rounded-lg"><tr class="text-white/80 text-xs"><th class="p-3 text-left">Customer</th><th class="p-3 text-left">Phone</th><th class="p-3 text-left">Pending Credit (₹)</th><th class="p-3 text-left">Last Order</th><th class="p-3 text-center">Action</th></tr></thead><tbody id="khataTableBody"></tbody></table></div>
+      <div id="khataEmptyMsg" class="text-center py-8 text-white/50"><i class="fas fa-book-open text-3xl mb-2 opacity-40 block"></i><p>No customers in Khata yet</p></div>
+    </div>
+  </div>
+</div>
+
+<!-- Split-Screen Parchi Viewer -->
+<div id="splitScreenSection" class="hidden mt-6">
+  <h2 class="font-bold text-2xl text-white mb-4 flex items-center gap-2"><i class="fas fa-robot text-green-400"></i> AI Cross-Referencing</h2>
+  <div class="split-container">
+    <div class="split-left"><div class="glass-card p-4"><h3 class="text-white font-semibold text-lg mb-3 flex items-center gap-2"><i class="fas fa-image text-green-400"></i> Your Parchi Image</h3><div class="parchi-image-container" id="parchiImageContainer"><img id="parchiDisplayImg" src="" alt="Parchi Preview" class="parchi-preview-img"><div class="highlight-overlay" id="highlightOverlay"><div id="highlightGlow" class="highlight-glow"></div><div id="highlightAtta" class="highlight-mock" style="top:15%;left:10%;width:30%;height:20%"></div><div id="highlightSugar" class="highlight-mock" style="top:40%;left:15%;width:25%;height:18%"></div><div id="highlightSalt" class="highlight-mock" style="top:65%;left:20%;width:28%;height:15%"></div><div id="highlightRice" class="highlight-mock" style="top:20%;left:55%;width:35%;height:22%"></div><div id="highlightOil" class="highlight-mock" style="top:55%;left:60%;width:30%;height:18%"></div></div></div><p class="text-white/60 text-xs text-center mt-3"><i class="fas fa-mouse-pointer mr-1"></i> Click on any item below to see where it is in the image</p></div></div>
+    <div class="split-right"><div class="glass-card p-4"><h3 class="text-white font-semibold text-lg mb-3 flex items-center gap-2"><i class="fas fa-table-list text-green-400"></i> Parsed Items</h3><div class="overflow-x-auto"><table class="w-full"><thead class="bg-white/10 rounded-lg"><tr><th class="px-3 py-2 text-left text-xs font-semibold text-white/80">Item</th><th class="px-3 py-2 text-left text-xs font-semibold text-white/80">Quantity</th><th class="px-3 py-2 text-left text-xs font-semibold text-white/80">Price</th><th class="px-3 py-2 text-center text-xs font-semibold text-white/80">Action</th></tr></thead><tbody id="splitCartBody"></tbody></table></div><div id="splitEmptyMsg" class="text-center py-8 text-white/50"><i class="fas fa-receipt text-3xl mb-2 opacity-40 block"></i><p>No items parsed yet</p></div></div></div>
+  </div>
+</div>
+
+<!-- Profile Section -->
+<div id="profileSection" class="hidden space-y-5">
+  <div class="glass-card p-6"><div class="flex items-center gap-5"><div class="bg-gradient-to-br from-green-400 to-green-600 w-20 h-20 rounded-2xl flex items-center justify-center"><i class="fas fa-user text-white text-3xl"></i></div><div><h3 id="profileName" class="font-bold text-xl text-white">Guest User</h3><p id="profilePhone" class="text-sm text-white/70">Not logged in</p><div class="flex items-center gap-2 mt-2"><i class="fas fa-coins text-yellow-400"></i><span class="text-white text-sm">Coins: <span id="profilePoints" class="text-yellow-400 font-bold">0</span></span></div></div></div></div>
+  <div class="glass-card p-6"><div class="flex justify-between mb-4"><h3 class="font-bold text-lg text-white"><i class="fas fa-history text-green-400 mr-2"></i>Order History</h3><button id="viewOrderHistoryBtn" class="text-green-300 text-sm">View All</button></div><div id="orderHistoryList" class="space-y-3 max-h-80 overflow-y-auto"></div></div>
+  <div class="glass-card p-6"><div class="flex justify-between mb-4"><h3 class="font-bold text-lg text-white"><i class="fas fa-star text-yellow-400 mr-2"></i>Your Reviews</h3><button id="writeReviewBtn" class="text-green-300 text-sm">+ Write Review</button></div><div id="userReviewsList" class="space-y-3 max-h-80 overflow-y-auto"></div></div>
+  <div class="glass-card p-6"><h3 class="font-bold text-lg text-white mb-4"><i class="fas fa-map-marker-alt text-green-400 mr-2"></i>Saved Addresses</h3><div id="savedAddressesList" class="space-y-3"></div><button id="addAddressBtn" class="text-green-300 text-sm mt-3 hover:underline">+ Add New Address</button></div>
+</div>
+
+</div>
+</div>
+
+<!-- Template Manager Modal -->
+<div id="templateManagerModal" class="modal">
+  <div class="modal-content max-w-2xl">
+    <div class="flex justify-between items-center mb-4"><h2 class="text-2xl font-bold">📦 Template Manager</h2><button id="closeTemplateManagerBtn" class="text-2xl">&times;</button></div>
+    <div class="glass-card p-4 mb-4"><h3 class="font-bold text-lg mb-3">➕ Create New Template</h3><div class="grid grid-cols-2 gap-3 mb-3"><input type="text" id="newTemplateName" placeholder="Template Name" class="col-span-2"><input type="text" id="newTemplateIcon" placeholder="Icon class (fa-gift)" value="fa-layer-group"><input type="text" id="newTemplateColor" placeholder="Gradient color" value="from-purple-500 to-indigo-500"></div><div id="newTemplateItemsList" class="space-y-2 mb-3 max-h-40 overflow-y-auto"></div><div class="flex gap-2"><button id="addTemplateItemBtn" class="bg-green-500/30 text-white px-3 py-1 rounded-lg text-sm"><i class="fas fa-plus mr-1"></i>Add Item</button><button id="saveNewTemplateBtn" class="bg-green-500 text-white px-4 py-1 rounded-lg text-sm">Save Template</button></div></div>
+    <h3 class="font-bold text-lg mb-2">📋 Your Templates</h3><div id="existingTemplatesList" class="space-y-2 max-h-60 overflow-y-auto"></div>
+  </div>
+</div>
+
+<!-- Admin Modal -->
+<div id="adminModal" class="modal">
+  <div class="modal-content">
+    <div class="flex justify-between items-center mb-4"><h2 class="text-2xl font-bold">Admin Panel</h2><button id="closeAdminBtn" class="text-2xl">&times;</button></div>
+    <div class="flex gap-2 border-b mb-4"><button class="admin-tab active" data-tab="categories">📁 Categories</button><button class="admin-tab" data-tab="products">🛒 Products</button></div>
+    <div id="categoriesTab"><div class="flex gap-2 mb-4"><input type="text" id="newCatName" placeholder="Category name" class="flex-1"><button id="saveCatBtn" class="bg-green-500 text-white px-4 py-2 rounded-lg">Add</button></div><div id="adminCategoriesList" class="space-y-2 max-h-60 overflow-y-auto"></div></div>
+    <div id="productsTab" class="hidden"><div class="grid grid-cols-2 gap-3 mb-4"><input type="text" id="prodName" placeholder="Name"><input type="number" id="prodPrice" placeholder="Price"><input type="text" id="prodUnit" placeholder="Unit"><input type="number" id="prodMrp" placeholder="MRP"><select id="prodCategory"></select><select id="prodStock"><option value="true">In Stock</option><option value="false">Out of Stock</option></select></div><button id="saveProdBtn" class="bg-green-500 text-white w-full py-2 rounded-lg mb-4">Add Product</button><div id="adminProductsList" class="space-y-2 max-h-60 overflow-y-auto"></div></div>
+  </div>
+</div>
+
+<!-- Rating Modal -->
+<div id="ratingModal" class="modal">
+  <div class="modal-content"><h3 class="text-xl font-bold text-center mb-4">Rate Your Order</h3><div class="flex justify-center gap-2 text-3xl mb-4" id="starContainer"><i class="far fa-star text-yellow-400 cursor-pointer star" data-rating="1"></i><i class="far fa-star text-yellow-400 cursor-pointer star" data-rating="2"></i><i class="far fa-star text-yellow-400 cursor-pointer star" data-rating="3"></i><i class="far fa-star text-yellow-400 cursor-pointer star" data-rating="4"></i><i class="far fa-star text-yellow-400 cursor-pointer star" data-rating="5"></i></div><textarea id="reviewText" rows="3" placeholder="Write your review..." class="w-full"></textarea><button id="submitReviewBtn" class="w-full bg-green-600 text-white py-2 rounded-lg font-semibold">Submit Review</button><button id="closeRatingBtn" class="w-full mt-2 text-gray-500">Cancel</button></div>
+</div>
+
+<!-- Address Modal -->
+<div id="addressModal" class="modal">
+  <div class="modal-content"><h3 class="text-xl font-bold text-center mb-4">Add New Address</h3><input type="text" id="addrLabel" placeholder="Label (Home, Office)" class="w-full mb-3"><textarea id="addrText" rows="3" placeholder="Full address" class="w-full mb-4"></textarea><button id="saveAddrBtn" class="w-full bg-green-600 text-white py-2 rounded-lg font-semibold">Save Address</button><button id="closeAddrBtn" class="w-full mt-2 text-gray-500">Cancel</button></div>
+</div>
+
+<!-- Payment Modal -->
+<div id="paymentModal" class="modal">
+  <div class="modal-content"><h3 class="text-xl font-bold text-center mb-4">Receive Payment</h3><p class="text-center mb-2" id="paymentCustomerName">Customer: </p><p class="text-center text-2xl font-bold text-green-600 mb-3" id="paymentDueAmount">₹0</p><input type="number" id="paymentAmount" placeholder="Enter amount received" class="w-full mb-4"><div class="flex gap-2"><button id="confirmPaymentBtn" class="flex-1 bg-green-600 text-white py-2 rounded-lg font-semibold">Receive</button><button id="closePaymentBtn" class="flex-1 bg-gray-500 text-white py-2 rounded-lg font-semibold">Cancel</button></div></div>
+</div>
+
+<script>
+// ==================== BARGAINING / DISCOUNT FEATURE ====================
+let discountApplied = false;
+let currentDiscount = 0;
+
+function applyBargainDiscount() {
+  if(discountApplied) {
+    showToast('Discount already applied! 🙏', 'warning');
+    return;
+  }
+  
+  if(cart.length === 0) {
+    showToast('Add items to cart first bhaiya! 🛒', 'warning');
+    return;
+  }
+  
+  const bargainBtn = document.getElementById('bargainBtn');
+  const bargainStatus = document.getElementById('bargainStatus');
+  
+  // Disable button and add shake animation
+  bargainBtn.disabled = true;
+  bargainBtn.classList.add('bargain-shake');
+  setTimeout(() => bargainBtn.classList.remove('bargain-shake'), 300);
+  
+  // Text-to-Speech
+  const speech = new SpeechSynthesisUtterance();
+  speech.text = "Chalo beta, regular customer ho, ₹50 discount kar diya! 🎉";
+  speech.lang = "hi-IN";
+  speech.rate = 0.9;
+  speech.pitch = 1.1;
+  speech.volume = 1;
+  
+  // Try Hindi first, fallback to English
+  if(speechSynthesis) {
+    speechSynthesis.cancel(); // Stop any ongoing speech
+    speechSynthesis.speak(speech);
+  }
+  
+  // Create money particles animation
+  for(let i = 0; i < 20; i++) {
+    const particle = document.createElement('div');
+    particle.className = 'money-particle';
+    particle.innerHTML = ['💰', '💵', '💸', '₹', '🎉', '✨'][Math.floor(Math.random() * 6)];
+    particle.style.left = Math.random() * window.innerWidth + 'px';
+    particle.style.top = (window.innerHeight - 100) + 'px';
+    particle.style.fontSize = (20 + Math.random() * 20) + 'px';
+    document.body.appendChild(particle);
+    setTimeout(() => particle.remove(), 800);
+  }
+  
+  // Apply discount
+  currentDiscount = 50;
+  discountApplied = true;
+  
+  // Update cart UI with discount
+  updateCartUI();
+  
+  // Show discount badge on button
+  bargainBtn.innerHTML = '<i class="fas fa-check-circle"></i> <span>✅ Discount Applied! -₹50</span> <i class="fas fa-smile-wink"></i>';
+  bargainStatus.classList.remove('hidden');
+  
+  // Add visual effect to cart total
+  const totalSpan = document.getElementById('cartTotal');
+  if(totalSpan) {
+    totalSpan.classList.add('discount-badge');
+    setTimeout(() => totalSpan.classList.remove('discount-badge'), 500);
+  }
+  
+  // Trigger confetti for celebration
+  canvasConfetti({
+    particleCount: 100,
+    spread: 70,
+    origin: { y: 0.5 },
+    colors: ['#22c55e', '#fbbf24', '#ef4444', '#3b82f6']
+  });
+  
+  showToast('🎉 ₹50 discount applied! Bhaiya ne kar diya! 🎉', 'success');
+  
+  // Update budget UI after discount
+  updateBudgetUI();
+}
+
+// Modify updateCartUI to include discount
+const originalUpdateCartUI = updateCartUI;
+updateCartUI = function() {
+  const sub = cart.reduce((s,i)=>s+(i.price*i.qty),0);
+  const disc = (sub * 0.05) + currentDiscount;
+  const afterDisc = sub - (sub * 0.05) - currentDiscount;
+  const gst = afterDisc * 0.05;
+  const tot = afterDisc + gst;
+  
+  document.getElementById('cartSubtotal').innerHTML = `₹${sub.toFixed(2)}`;
+  document.getElementById('cartDiscount').innerHTML = `-₹${(sub * 0.05 + currentDiscount).toFixed(2)}`;
+  document.getElementById('cartGst').innerHTML = `₹${gst.toFixed(2)}`;
+  document.getElementById('cartTotal').innerHTML = `₹${tot.toFixed(2)}`;
+  
+  const ti = cart.reduce((s,i)=>s+i.qty,0);
+  const badge = document.getElementById('cartFloatBadge');
+  if(ti>0){ badge.innerText=ti; badge.classList.remove('hidden'); }else{ badge.classList.add('hidden'); }
+  if(cart.length===0){ 
+    document.getElementById('cartItemsList').innerHTML='<div class="text-center text-gray-400 py-12"><i class="fas fa-shopping-bag text-5xl mb-3 opacity-30"></i><p>Cart empty</p></div>';
+    // Reset discount when cart empty
+    if(discountApplied) {
+      discountApplied = false;
+      currentDiscount = 0;
+      const bargainBtn = document.getElementById('bargainBtn');
+      if(bargainBtn) {
+        bargainBtn.disabled = false;
+        bargainBtn.innerHTML = '<i class="fas fa-handshake fa-lg"></i> <span>🫱 Bhaiya, thoda kam karo! 🤝</span> <i class="fas fa-tag fa-lg"></i>';
+        document.getElementById('bargainStatus')?.classList.add('hidden');
+      }
+    }
+    return; 
+  }
+  document.getElementById('cartItemsList').innerHTML = cart.map(i=>`<div class="flex justify-between p-3 bg-gray-50 rounded-xl"><div><p class="font-medium">${i.name}</p><p class="text-xs text-gray-400">₹${i.price}</p></div><div class="quantity-control"><button onclick="updateQuantity(${i.id},-1)">-</button><span>${i.qty}</span><button onclick="updateQuantity(${i.id},1)">+</button></div><div>₹${(i.price*i.qty).toFixed(2)}</div></div>`).join('');
+  updateBudgetUI();
+};
+
+// Store original addToCart and modify to reset discount on new items? (keep discount)
+// Keep discount even if items change
+
+// ==================== DYNAMIC TEMPLATE SYSTEM ====================
+let quickTemplates = [];
+const DEFAULT_TEMPLATES = [
+  { id: "t1", name: "🌅 Subah ka Nashta", icon: "fa-sun", color: "from-orange-500 to-amber-500", items: [{ name: "Tata Tea Premium", price: 85, unit: "250g", qty: 1 }, { name: "Sugar", price: 78, unit: "2kg", qty: 1 }, { name: "Amul Milk", price: 60, unit: "2L", qty: 1 }, { name: "Poha", price: 45, unit: "1kg", qty: 1 }, { name: "Britannia Rusk", price: 32, unit: "500g", qty: 1 }] },
+  { id: "t2", name: "💊 Sanjeevani Pack", icon: "fa-medkit", color: "from-red-500 to-pink-500", items: [{ name: "Dolo 650", price: 85, unit: "10 tabs", qty: 1 }, { name: "Volini Spray", price: 120, unit: "60ml", qty: 1 }, { name: "Band-aid", price: 25, unit: "10pcs", qty: 1 }, { name: "Kadha Mix", price: 110, unit: "200g", qty: 1 }] },
+  { id: "t3", name: "🎉 Sudden Guest Alert", icon: "fa-users", color: "from-purple-500 to-indigo-500", items: [{ name: "Coca Cola", price: 75, unit: "2L", qty: 1 }, { name: "Samosa Mix", price: 40, unit: "500g", qty: 1 }, { name: "Haldiram Namkeen", price: 85, unit: "400g", qty: 1 }, { name: "Parle Hide & Seek", price: 30, unit: "pack", qty: 2 }] }
+];
+
+function loadTemplates() {
+  const saved = localStorage.getItem('kirana_quick_templates');
+  if(saved) { quickTemplates = JSON.parse(saved); }
+  else { quickTemplates = DEFAULT_TEMPLATES; saveTemplates(); }
+  renderTemplates();
+  renderExistingTemplatesList();
+}
+
+function saveTemplates() { localStorage.setItem('kirana_quick_templates', JSON.stringify(quickTemplates)); }
+
+function renderTemplates() {
+  const container = document.getElementById('templatesContainer');
+  if(!container) return;
+  if(quickTemplates.length === 0) { container.innerHTML = '<div class="col-span-full text-center py-12 text-white/50"><i class="fas fa-layer-group text-4xl mb-2 opacity-40"></i><p>No templates yet</p></div>'; return; }
+  container.innerHTML = quickTemplates.map(template => {
+    const totalPrice = template.items.reduce((sum, item) => sum + (item.price * item.qty), 0);
+    const displayItems = template.items.slice(0, 4);
+    const remainingCount = template.items.length - 4;
+    return `<div class="template-card p-4" onclick="addTemplateToCart('${template.id}')"><div class="template-edit-btn" onclick="event.stopPropagation(); editTemplate('${template.id}')"><i class="fas fa-edit"></i> Edit</div><div class="flex items-start justify-between"><div><div class="template-icon bg-gradient-to-br ${template.color}"><i class="fas ${template.icon} text-white text-2xl"></i></div><h3 class="text-white font-bold text-lg mt-2">${template.name}</h3><p class="text-white/60 text-xs">${template.items.length} items • ₹${totalPrice}</p></div><div class="bg-green-500/30 rounded-full px-2 py-1 text-xs text-white">${template.items.length} items</div></div><div class="template-items">${displayItems.map(item => `<span class="template-badge"><i class="fas fa-box mr-1"></i> ${item.name} - ${item.qty}${item.unit}</span>`).join('')}${remainingCount > 0 ? `<span class="template-badge"><i class="fas fa-plus-circle mr-1"></i> +${remainingCount} more</span>` : ''}</div><div class="mt-3 flex justify-between items-center"><span class="text-green-300 font-bold">₹${totalPrice}</span><span class="text-white/50 text-xs"><i class="fas fa-hand-point-right"></i> Click to add</span></div></div>`;
+  }).join('');
+}
+
+function renderExistingTemplatesList() {
+  const container = document.getElementById('existingTemplatesList');
+  if(!container) return;
+  container.innerHTML = quickTemplates.map(t => `<div class="flex justify-between items-center p-2 bg-white/10 rounded-lg"><span><i class="fas ${t.icon} mr-2 text-green-400"></i>${t.name}</span><button onclick="deleteTemplate('${t.id}')" class="text-red-400 text-sm"><i class="fas fa-trash"></i></button></div>`).join('');
+}
+
+function addTemplateToCart(templateId) {
+  const template = quickTemplates.find(t => t.id === templateId);
+  if(!template) return;
+  template.items.forEach(item => {
+    const existingItem = cart.find(i => i.name === item.name);
+    if(existingItem) { existingItem.qty += item.qty; }
+    else { cart.push({ id: Date.now() + Math.random(), name: item.name, price: item.price, unit: item.unit, qty: item.qty, image: "fa-box", mrp: Math.round(item.price * 1.1), inStock: true }); }
+  });
+  updateCartUI(); renderProducts();
+  showToast(`✅ Added "${template.name}" (${template.items.length} items) to cart!`, 'success');
+  canvasConfetti({ particleCount: 80, spread: 50, origin: { y: 0.7 }, colors: ['#22c55e', '#fbbf24'] });
+  const badge = document.getElementById('cartFloatBadge');
+  if(badge) { badge.style.transform = 'scale(1.2)'; setTimeout(() => { if(badge) badge.style.transform = 'scale(1)'; }, 300); }
+}
+
+function addTemplateItemRow(name = '', price = '', unit = '', qty = 1) {
+  const container = document.getElementById('newTemplateItemsList');
+  const rowDiv = document.createElement('div');
+  rowDiv.className = 'flex gap-2 items-center template-item-row';
+  rowDiv.innerHTML = `<input type="text" placeholder="Item name" class="item-name flex-1 text-sm" value="${escapeHtml(name)}"><input type="number" placeholder="Price" class="item-price w-20 text-sm" value="${price}"><input type="text" placeholder="Unit" class="item-unit w-20 text-sm" value="${escapeHtml(unit)}"><input type="number" placeholder="Qty" class="item-qty w-16 text-sm" value="${qty}"><button class="remove-item-btn text-red-400 text-sm"><i class="fas fa-trash"></i></button>`;
+  rowDiv.querySelector('.remove-item-btn').addEventListener('click', () => rowDiv.remove());
+  container.appendChild(rowDiv);
+}
+
+function addNewTemplate() {
+  const name = document.getElementById('newTemplateName').value.trim();
+  const icon = document.getElementById('newTemplateIcon').value.trim() || 'fa-layer-group';
+  const color = document.getElementById('newTemplateColor').value.trim() || 'from-purple-500 to-indigo-500';
+  if(!name) { showToast('Please enter template name!', 'warning'); return; }
+  const items = [];
+  document.querySelectorAll('#newTemplateItemsList .template-item-row').forEach(row => {
+    const nameInput = row.querySelector('.item-name');
+    const priceInput = row.querySelector('.item-price');
+    const unitInput = row.querySelector('.item-unit');
+    const qtyInput = row.querySelector('.item-qty');
+    if(nameInput && nameInput.value.trim() && priceInput && priceInput.value) {
+      items.push({ name: nameInput.value.trim(), price: parseFloat(priceInput.value), unit: unitInput?.value.trim() || '1pc', qty: parseInt(qtyInput?.value) || 1 });
+    }
+  });
+  if(items.length === 0) { showToast('Add at least one item!', 'warning'); return; }
+  const newTemplate = { id: 'tpl_' + Date.now(), name: name, icon: icon, color: color, items: items };
+  quickTemplates.push(newTemplate);
+  saveTemplates();
+  renderTemplates();
+  renderExistingTemplatesList();
+  closeTemplateManager();
+  showToast(`✅ Template "${name}" created!`, 'success');
+}
+
+function editTemplate(templateId) {
+  const template = quickTemplates.find(t => t.id === templateId);
+  if(!template) return;
+  document.getElementById('newTemplateName').value = template.name;
+  document.getElementById('newTemplateIcon').value = template.icon;
+  document.getElementById('newTemplateColor').value = template.color;
+  const container = document.getElementById('newTemplateItemsList');
+  container.innerHTML = '';
+  template.items.forEach(item => { addTemplateItemRow(item.name, item.price, item.unit, item.qty); });
+  window.editingTemplateId = templateId;
+  document.getElementById('saveNewTemplateBtn').innerHTML = 'Update Template';
+  document.getElementById('templateManagerModal').classList.add('active');
+}
+
+function saveEditedTemplate() {
+  const templateId = window.editingTemplateId;
+  if(!templateId) { addNewTemplate(); return; }
+  const name = document.getElementById('newTemplateName').value.trim();
+  const icon = document.getElementById('newTemplateIcon').value.trim() || 'fa-layer-group';
+  const color = document.getElementById('newTemplateColor').value.trim() || 'from-purple-500 to-indigo-500';
+  if(!name) { showToast('Please enter template name!', 'warning'); return; }
+  const items = [];
+  document.querySelectorAll('#newTemplateItemsList .template-item-row').forEach(row => {
+    const nameInput = row.querySelector('.item-name');
+    const priceInput = row.querySelector('.item-price');
+    const unitInput = row.querySelector('.item-unit');
+    const qtyInput = row.querySelector('.item-qty');
+    if(nameInput && nameInput.value.trim() && priceInput && priceInput.value) {
+      items.push({ name: nameInput.value.trim(), price: parseFloat(priceInput.value), unit: unitInput?.value.trim() || '1pc', qty: parseInt(qtyInput?.value) || 1 });
+    }
+  });
+  if(items.length === 0) { showToast('Add at least one item!', 'warning'); return; }
+  const index = quickTemplates.findIndex(t => t.id === templateId);
+  if(index !== -1) { quickTemplates[index] = { ...quickTemplates[index], name: name, icon: icon, color: color, items: items }; saveTemplates(); renderTemplates(); renderExistingTemplatesList(); closeTemplateManager(); showToast(`✅ Template "${name}" updated!`, 'success'); }
+  window.editingTemplateId = null;
+  document.getElementById('saveNewTemplateBtn').innerHTML = 'Save Template';
+}
+
+function deleteTemplate(templateId) {
+  if(confirm('Delete this template?')) { quickTemplates = quickTemplates.filter(t => t.id !== templateId); saveTemplates(); renderTemplates(); renderExistingTemplatesList(); showToast('Template deleted!', 'success'); }
+}
+
+function openTemplateManager() {
+  document.getElementById('newTemplateName').value = '';
+  document.getElementById('newTemplateIcon').value = 'fa-layer-group';
+  document.getElementById('newTemplateColor').value = 'from-purple-500 to-indigo-500';
+  document.getElementById('newTemplateItemsList').innerHTML = '';
+  addTemplateItemRow();
+  window.editingTemplateId = null;
+  document.getElementById('saveNewTemplateBtn').innerHTML = 'Save Template';
+  document.getElementById('templateManagerModal').classList.add('active');
+}
+
+function closeTemplateManager() { document.getElementById('templateManagerModal').classList.remove('active'); }
+
+// ==================== KHATA BOOK SYSTEM ====================
+let khataCustomers = [];
+
+function loadKhataData() {
+  const saved = localStorage.getItem('kirana_khata_customers');
+  if(saved) { khataCustomers = JSON.parse(saved); }
+  else { khataCustomers = []; }
+  updateTotalKhataAmount();
+  renderKhataTable();
+}
+
+function saveKhataData() { localStorage.setItem('kirana_khata_customers', JSON.stringify(khataCustomers)); }
+function updateTotalKhataAmount() { const total = khataCustomers.reduce((sum, c) => sum + c.pendingAmount, 0); document.getElementById('totalKhataAmount').innerHTML = `₹${total.toFixed(2)}`; }
+
+function addToKhata(customerName, customerPhone, amount, orderId) {
+  let customer = khataCustomers.find(c => c.phone === customerPhone);
+  if(!customer) { customer = { id: 'cust_' + Date.now(), name: customerName, phone: customerPhone, pendingAmount: 0, lastOrderDate: new Date().toISOString().split('T')[0], transactions: [] }; khataCustomers.push(customer); }
+  customer.pendingAmount += amount;
+  customer.lastOrderDate = new Date().toISOString().split('T')[0];
+  customer.transactions.push({ id: orderId, amount: amount, type: 'debit', date: new Date().toISOString(), description: `Order #${orderId}` });
+  saveKhataData();
+  updateTotalKhataAmount();
+  renderKhataTable();
+  showToast(`✅ Added ₹${amount.toFixed(2)} to ${customerName}'s khata`, 'success');
+}
+
+function receivePayment(customerId) {
+  const customer = khataCustomers.find(c => c.id === customerId);
+  if(!customer || customer.pendingAmount <= 0) { showToast('No pending amount to receive!', 'warning'); return; }
+  document.getElementById('paymentCustomerName').innerHTML = `Customer: ${customer.name}`;
+  document.getElementById('paymentDueAmount').innerHTML = `₹${customer.pendingAmount.toFixed(2)}`;
+  document.getElementById('paymentAmount').value = '';
+  document.getElementById('paymentModal').classList.add('active');
+  const handleConfirm = () => {
+    const amount = parseFloat(document.getElementById('paymentAmount').value);
+    if(isNaN(amount) || amount <= 0) { showToast('Enter valid amount!', 'warning'); return; }
+    if(amount > customer.pendingAmount) { showToast('Amount exceeds pending balance!', 'warning'); return; }
+    customer.pendingAmount -= amount;
+    customer.transactions.push({ id: 'pay_' + Date.now(), amount: amount, type: 'credit', date: new Date().toISOString(), description: `Payment received` });
+    saveKhataData();
+    updateTotalKhataAmount();
+    renderKhataTable();
+    showToast(`✅ Received ₹${amount.toFixed(2)} from ${customer.name}`, 'success');
+    document.getElementById('paymentModal').classList.remove('active');
+  };
+  const handleClose = () => document.getElementById('paymentModal').classList.remove('active');
+  document.getElementById('confirmPaymentBtn').onclick = handleConfirm;
+  document.getElementById('closePaymentBtn').onclick = handleClose;
+}
+
+function renderKhataTable() {
+  const tbody = document.getElementById('khataTableBody');
+  const emptyMsg = document.getElementById('khataEmptyMsg');
+  const searchTerm = document.getElementById('khataSearch')?.value.toLowerCase() || '';
+  let filtered = khataCustomers;
+  if(searchTerm) filtered = khataCustomers.filter(c => c.name.toLowerCase().includes(searchTerm) || c.phone.includes(searchTerm));
+  if(filtered.length === 0) { tbody.innerHTML = ''; emptyMsg.classList.remove('hidden'); return; }
+  emptyMsg.classList.add('hidden');
+  tbody.innerHTML = filtered.map(c => `<tr class="khata-row border-b border-white/10 hover:bg-green-500/10 transition-all"><td class="p-3 text-white font-medium">${escapeHtml(c.name)}<tr><td class="p-3 text-white/70">${c.phone}</td><td class="p-3 ${c.pendingAmount > 0 ? 'text-orange-400 font-bold' : 'text-green-400'}">₹${c.pendingAmount.toFixed(2)}</td><td class="p-3 text-white/50 text-sm">${c.lastOrderDate || '-'}</td><td class="p-3 text-center"><button onclick="receivePayment('${c.id}')" class="bg-green-500/30 hover:bg-green-500 text-white px-3 py-1 rounded-full text-xs transition"><i class="fas fa-hand-holding-usd mr-1"></i>Receive</button></td></tr>`).join('');
+}
+
+// ==================== BUDGET PREDICTOR ====================
+let currentBudget = 1000;
+function updateBudgetUI() {
+  const slider = document.getElementById('budgetSlider');
+  if(slider) currentBudget = parseInt(slider.value);
+  document.getElementById('budgetValue').innerHTML = `₹${currentBudget.toLocaleString('en-IN')}`;
+  const subtotal = cart.reduce((sum, i) => sum + (i.price * i.qty), 0);
+  const total = subtotal - (subtotal * 0.05) - currentDiscount + ((subtotal - (subtotal * 0.05) - currentDiscount) * 0.05);
+  const budgetCard = document.getElementById('budgetCard');
+  if(total > currentBudget) {
+    budgetCard.classList.add('budget-exceed'); budgetCard.classList.remove('budget-ok');
+    document.getElementById('budgetStatusIcon').innerHTML = '<i class="fas fa-exclamation-triangle text-red-400"></i>';
+    document.getElementById('budgetMessage').innerHTML = `<span class="text-red-400 font-semibold">Oops! Exceeding budget by ₹${(total - currentBudget).toFixed(2)}</span>`;
+  } else {
+    budgetCard.classList.remove('budget-exceed'); budgetCard.classList.add('budget-ok');
+    document.getElementById('budgetStatusIcon').innerHTML = '<i class="fas fa-check-circle text-green-400"></i>';
+    document.getElementById('budgetMessage').innerHTML = `<span class="text-green-400 font-semibold">Within budget! ₹${(currentBudget - total).toFixed(2)} remaining</span>`;
+  }
+}
+function initBudgetPredictor() { const slider = document.getElementById('budgetSlider'); if(slider) slider.addEventListener('input', () => updateBudgetUI()); updateBudgetUI(); }
+
+// ==================== SCRATCH CARD ====================
+let scratchCanvas = null, scratchCtx = null, scratchRevealed = false;
+function initScratchCard() {
+  const canvas = document.getElementById('scratchCanvas');
+  if(!canvas) return;
+  canvas.width = 300; canvas.height = 300;
+  scratchCtx = canvas.getContext('2d');
+  scratchCtx.fillStyle = '#94a3b8';
+  scratchCtx.fillRect(0, 0, canvas.width, canvas.height);
+  for(let i = 0; i < 200; i++) { scratchCtx.fillStyle = `rgba(100,116,139,${Math.random() * 0.5})`; scratchCtx.beginPath(); scratchCtx.arc(Math.random() * canvas.width, Math.random() * canvas.height, Math.random() * 3 + 1, 0, Math.PI * 2); scratchCtx.fill(); }
+  scratchCtx.font = 'bold 18px Inter'; scratchCtx.fillStyle = '#475569'; scratchCtx.fillText('✨ SCRATCH', canvas.width/2 - 65, canvas.height/2);
+  scratchCtx.font = 'bold 14px Inter'; scratchCtx.fillText('HERE ✨', canvas.width/2 - 40, canvas.height/2 + 30);
+  scratchRevealed = false;
+  function draw(e) { if(scratchRevealed) return; e.preventDefault(); const rect = canvas.getBoundingClientRect(); const scaleX = canvas.width / rect.width; const scaleY = canvas.height / rect.height; let cx, cy; if(e.touches) { cx = e.touches[0].clientX; cy = e.touches[0].clientY; } else { cx = e.clientX; cy = e.clientY; } const x = (cx - rect.left) * scaleX; const y = (cy - rect.top) * scaleY; if(x < 0 || x > canvas.width || y < 0 || y > canvas.height) return; scratchCtx.globalCompositeOperation = 'destination-out'; scratchCtx.beginPath(); scratchCtx.arc(x, y, 20, 0, Math.PI * 2); scratchCtx.fill(); const imageData = scratchCtx.getImageData(0, 0, canvas.width, canvas.height); let trans = 0; for(let i = 3; i < imageData.data.length; i += 4) if(imageData.data[i] < 50) trans++; if(trans / (canvas.width * canvas.height) > 0.6 && !scratchRevealed) revealReward(); }
+  function startDraw(e) { if(scratchRevealed) return; e.preventDefault(); draw(e); }
+  canvas.addEventListener('mousedown', startDraw); canvas.addEventListener('mousemove', (e) => { if(e.buttons === 1) draw(e); }); canvas.addEventListener('mouseup', () => {}); canvas.addEventListener('touchstart', startDraw); canvas.addEventListener('touchmove', draw); canvas.addEventListener('touchend', () => {});
+}
+function revealReward() { if(scratchRevealed) return; scratchRevealed = true; const canvas = document.getElementById('scratchCanvas'); const revealDiv = document.getElementById('scratchReveal'); canvas.style.opacity = '0'; setTimeout(() => { canvas.style.display = 'none'; revealDiv.style.display = 'flex'; }, 200); const phone = document.getElementById('profilePhone')?.innerText; let coins = 0; if(phone) coins = (parseInt(localStorage.getItem(`kirana_coins_${phone}`)) || 0) + 50; else coins = (parseInt(localStorage.getItem('kirana_coins_guest')) || 0) + 50; if(phone) localStorage.setItem(`kirana_coins_${phone}`, coins); else localStorage.setItem('kirana_coins_guest', coins); loadLoyaltyPoints(); canvasConfetti({ particleCount: 150, spread: 70, origin: { y: 0.6 }, colors: ['#22c55e', '#fbbf24'] }); showToast('🎉 You won 50 Kirana Coins! 🎉', 'success'); }
+function showScratchCard() { const modal = document.getElementById('scratchModal'); modal.classList.add('active'); setTimeout(() => initScratchCard(), 100); }
+function closeScratchCard() { document.getElementById('scratchModal').classList.remove('active'); }
+
+// ==================== DATA ====================
+let categories = [{ id: "cat_all", name: "All", icon: "fa-border-all" },{ id: "cat1", name: "Flour", icon: "fa-wheat-alt" },{ id: "cat2", name: "Dairy", icon: "fa-cheese" },{ id: "cat3", name: "Oils", icon: "fa-oil-can" },{ id: "cat4", name: "Beverages", icon: "fa-mug-hot" }];
+let products = [
+  { id: 1, name: "Aashirvaad Atta", price: 285, unit: "5kg", category: "Flour", image: "fa-wheat-alt", mrp: 310, inStock: true },
+  { id: 2, name: "Sugar", price: 78, unit: "2kg", category: "All", image: "fa-cube", mrp: 85, inStock: true },
+  { id: 3, name: "Tata Salt", price: 22, unit: "1kg", category: "All", image: "fa-shaker", mrp: 25, inStock: true },
+  { id: 4, name: "Basmati Rice", price: 190, unit: "2kg", category: "Flour", image: "fa-seedling", mrp: 210, inStock: true },
+  { id: 5, name: "Fortune Oil", price: 112, unit: "1L", category: "Oils", image: "fa-oil-can", mrp: 125, inStock: true }
+];
+let cart = [];
+let currentCategory = "All";
+let currentUser = null;
+let currentOrder = null;
+let currentMap = null;
+let merchantFilter = "all";
+let selectedRating = 0;
+let currentReviewOrderId = null;
+let searchTerm = "";
+let loyaltyPoints = 0;
+let currentParsedItems = [];
+
+const DEMO_PARSED_ITEMS = [
+  { id: 1, name: "Aashirvaad Atta", qty: "5kg", price: 285, highlightId: "highlightAtta" },
+  { id: 2, name: "Sugar", qty: "2kg", price: 78, highlightId: "highlightSugar" },
+  { id: 3, name: "Tata Salt", qty: "1 pack", price: 22, highlightId: "highlightSalt" },
+  { id: 4, name: "Basmati Rice", qty: "2kg", price: 190, highlightId: "highlightRice" },
+  { id: 5, name: "Fortune Oil", qty: "1L", price: 112, highlightId: "highlightOil" }
+];
+
+function shareCartOnWhatsApp() {
+  if(cart.length === 0) { showToast('Cart is empty!', 'warning'); return; }
+  let msg = "🛍️ *KiranaAI Order Details* 🛍️\n\n📋 *Your Shopping List:*\n" + "─".repeat(30) + "\n";
+  cart.forEach((item, idx) => { msg += `${idx+1}. ${item.name} - ${item.qty} × ₹${item.price} = ₹${(item.price * item.qty).toFixed(2)}\n`; });
+  msg += "─".repeat(30) + "\n";
+  const sub = cart.reduce((s,i)=>s+(i.price*i.qty),0), disc=sub*0.05, gst=(sub-disc)*0.05, tot=sub-disc+gst;
+  msg += `💰 *Subtotal:* ₹${sub.toFixed(2)}\n🎁 *Discount:* -₹${(sub*0.05).toFixed(2)}\n📊 *GST:* +₹${gst.toFixed(2)}\n💵 *Total:* ₹${tot.toFixed(2)}`;
+  const encoded = encodeURIComponent(msg);
+  window.open(`https://wa.me/919876543210?text=${encoded}`, '_blank');
+}
+
+function saveData() { localStorage.setItem('kirana_categories', JSON.stringify(categories)); localStorage.setItem('kirana_products', JSON.stringify(products)); }
+function loadData() { const c = localStorage.getItem('kirana_categories'); if(c) categories = JSON.parse(c); const p = localStorage.getItem('kirana_products'); if(p) products = JSON.parse(p); if(!categories.find(c => c.name === "All")) categories.unshift({ id: "cat_all", name: "All", icon: "fa-border-all" }); }
+loadData();
+
+function loadLoyaltyPoints() { 
+  const phone = document.getElementById('profilePhone')?.innerText; 
+  loyaltyPoints = phone ? (parseInt(localStorage.getItem(`kirana_coins_${phone}`)) || 0) : (parseInt(localStorage.getItem('kirana_coins_guest')) || 0);
+  document.getElementById('loyaltyPoints').innerText = loyaltyPoints; document.getElementById('profilePoints').innerText = loyaltyPoints; 
+}
+
+function showHighlightForItem(itemName) {
+  document.querySelectorAll('.digital-item-row').forEach(row => row.classList.remove('active-item'));
+  const targetRow = document.querySelector(`.digital-item-row[data-item-name="${itemName}"]`);
+  if(targetRow) { targetRow.classList.add('active-item'); setTimeout(() => targetRow.classList.remove('active-item'), 800); }
+  const itemMap = { 'Aashirvaad Atta': 'highlightAtta', 'Sugar': 'highlightSugar', 'Tata Salt': 'highlightSalt', 'Basmati Rice': 'highlightRice', 'Fortune Oil': 'highlightOil' };
+  const highlightId = itemMap[itemName];
+  if(highlightId) { const box = document.getElementById(highlightId); if(box) { box.classList.add('active'); setTimeout(() => box.classList.remove('active'), 800); } }
+  const glow = document.getElementById('highlightGlow');
+  if(glow) { const rx = 20 + Math.random() * 60; const ry = 20 + Math.random() * 60; glow.style.left = rx + '%'; glow.style.top = ry + '%'; glow.classList.add('active'); setTimeout(() => glow.classList.remove('active'), 600); }
+}
+
+function renderSplitScreenItems(items) {
+  const tbody = document.getElementById('splitCartBody');
+  const emptyMsg = document.getElementById('splitEmptyMsg');
+  if(!items || items.length === 0) { if(tbody) tbody.innerHTML = ''; if(emptyMsg) emptyMsg.classList.remove('hidden'); return; }
+  if(emptyMsg) emptyMsg.classList.add('hidden');
+  tbody.innerHTML = items.map(item => `<tr class="digital-item-row border-b border-white/10 hover:bg-green-500/20" data-item-name="${item.name}" onclick="showHighlightForItem('${item.name}')"><td class="px-3 py-3 text-sm font-medium text-white">${item.name}</td><td class="px-3 py-3 text-sm text-white/80">${item.qty}</td><td class="px-3 py-3 text-sm text-white/80">₹${item.price}</td><td class="px-3 py-3 text-center"><button onclick="event.stopPropagation(); addToCartFromSplit(${item.id})" class="bg-green-500/50 hover:bg-green-500 text-white px-2 py-1 rounded-lg text-xs">Add</button></td></tr>`).join('');
+}
+
+function addToCartFromSplit(productId) { const p = products.find(p => p.id === productId); if(p) addToCart(p); }
+function showSplitScreenWithParsedItems() { renderSplitScreenItems(DEMO_PARSED_ITEMS); document.getElementById('splitScreenSection').classList.remove('hidden'); showToast('✨ AI parsed items! Click on any item to highlight.', 'success'); }
+
+function renderCategories() {
+  const container = document.getElementById('categoriesList');
+  container.innerHTML = categories.map(cat => `<div class="category-card p-3 text-center min-w-[80px] ${currentCategory === cat.name ? 'active' : ''}" data-cat="${cat.name}"><i class="fas ${cat.icon} text-2xl mb-1 block text-white"></i><p class="text-xs font-medium text-white">${cat.name}</p></div>`).join('');
+  document.getElementById('prodCategory').innerHTML = categories.map(c => `<option value="${c.name}">${c.name}</option>`).join('');
+}
+
+function renderProducts() {
+  let filtered = products;
+  if(currentCategory !== "All") filtered = filtered.filter(p => p.category === currentCategory);
+  if(searchTerm) filtered = filtered.filter(p => p.name.toLowerCase().includes(searchTerm.toLowerCase()));
+  const container = document.getElementById('productsGrid');
+  container.innerHTML = filtered.map(p => { const ci = cart.find(i => i.id === p.id); const q = ci ? ci.qty : 0;
+    return `<div class="product-card p-3"><div class="bg-gray-100 rounded-xl h-28 flex items-center justify-center"><i class="fas ${p.image} text-5xl text-green-500"></i></div><div class="mt-2"><p class="font-semibold text-sm">${p.name}</p><p class="text-xs text-gray-400">${p.unit}</p><div class="flex justify-between items-center mt-2"><div><span class="font-bold text-green-600 text-lg">₹${p.price}</span><span class="text-xs text-gray-400 line-through ml-2">₹${p.mrp}</span></div>${q > 0 ? `<div class="quantity-control"><button onclick="updateQuantity(${p.id},-1)">-</button><span>${q}</span><button onclick="updateQuantity(${p.id},1)">+</button></div>` : `<button onclick='addToCart(${JSON.stringify(p).replace(/'/g,"&#39;")})' class="add-to-cart-btn text-sm"><i class="fas fa-plus mr-1"></i>Add</button>`}</div></div></div>`;
+  }).join('');
+}
+
+function updateQuantity(id,ch){ const idx=cart.findIndex(i=>i.id===id); if(idx!==-1){ cart[idx].qty+=ch; if(cart[idx].qty<=0) cart.splice(idx,1); updateCartUI(); renderProducts(); } }
+function addToCart(p){ const e=cart.find(i=>i.id===p.id); if(e){ e.qty++; }else{ cart.push({...p,qty:1}); } updateCartUI(); renderProducts(); showToast(`Added ${p.name}!`); }
+
+document.getElementById('photoUpload')?.addEventListener('change',(e)=>{ if(e.target.files[0]){ const f=e.target.files[0]; const reader=new FileReader(); reader.onload=function(ev){ 
+  document.getElementById('previewImage').src=ev.target.result;
+  document.getElementById('uploadPreview').classList.remove('hidden');
+  document.getElementById('aiParsingMsg').classList.remove('hidden');
+  document.getElementById('parchiDisplayImg').src = ev.target.result;
+  setTimeout(()=>{ 
+    const items=products.slice(0,5);
+    items.forEach(p=>{ const ex=cart.find(i=>i.id===p.id); if(ex) ex.qty++; else cart.push({...p,qty:1}); }); 
+    updateCartUI(); renderProducts(); 
+    document.getElementById('aiParsingMsg').classList.add('hidden');
+    showSplitScreenWithParsedItems();
+    showToast('✨ AI parsed items!', 'success');
+  },3000); 
+}; reader.readAsDataURL(f); } });
+document.getElementById('cancelUpload')?.addEventListener('click',()=>{ document.getElementById('uploadPreview').classList.add('hidden'); document.getElementById('photoUpload').value=''; });
+
+if('webkitSpeechRecognition' in window){ const r=new (webkitSpeechRecognition)(); r.lang='hi-IN'; document.getElementById('voiceSearchBtn')?.addEventListener('click',()=>{ r.start(); r.onresult=(e)=>{ document.getElementById('searchInput').value=e.results[0][0].transcript; searchTerm=e.results[0][0].transcript; renderProducts(); }; }); }
+
+function getAllOrders(){ const o=localStorage.getItem('kirana_orders'); return o?JSON.parse(o):[]; }
+function saveOrder(o){ const orders=getAllOrders(); orders.unshift(o); localStorage.setItem('kirana_orders',JSON.stringify(orders)); }
+function updateOrderStatus(id,ns){ const orders=getAllOrders(); const idx=orders.findIndex(o=>o.id===id); if(idx!==-1){ orders[idx].status=ns; localStorage.setItem('kirana_orders',JSON.stringify(orders)); if(currentOrder?.id===id){ currentOrder.status=ns; updateOrderTracker(currentOrder); } renderMerchantOrders(); } }
+
+function placeOrder(){ 
+  if(cart.length===0){ showToast('Cart empty!','warning'); return; } 
+  // Reset discount for next order
+  discountApplied = false;
+  currentDiscount = 0;
+  const bargainBtn = document.getElementById('bargainBtn');
+  if(bargainBtn) {
+    bargainBtn.disabled = false;
+    bargainBtn.innerHTML = '<i class="fas fa-handshake fa-lg"></i> <span>🫱 Bhaiya, thoda kam karo! 🤝</span> <i class="fas fa-tag fa-lg"></i>';
+    document.getElementById('bargainStatus')?.classList.add('hidden');
+  }
+  
+  const newOrder={ id:'ORD'+Date.now().toString().slice(-8), customerName:document.getElementById('profileName')?.innerText||'Guest', phone:document.getElementById('profilePhone')?.innerText||'XXXXXXXXXX', address:document.getElementById('deliveryAddress')?.innerText||'Address', items:cart.map(i=>({name:i.name,qty:i.qty+' '+i.unit,price:i.price})), status:'pending', orderTime:new Date().toLocaleString(), timestamp:Date.now() }; 
+  saveOrder(newOrder); 
+  currentOrder=newOrder; 
+  const totalAmount = cart.reduce((s,i)=>s+(i.price*i.qty),0);
+  const coins = Math.floor(totalAmount / 10);
+  const phone = document.getElementById('profilePhone')?.innerText;
+  if(phone) { let cur = parseInt(localStorage.getItem(`kirana_coins_${phone}`)) || 0; cur += coins; localStorage.setItem(`kirana_coins_${phone}`, cur); } 
+  else { let cur = parseInt(localStorage.getItem('kirana_coins_guest')) || 0; cur += coins; localStorage.setItem('kirana_coins_guest', cur); }
+  loadLoyaltyPoints();
+  cart=[]; updateCartUI(); renderProducts(); 
+  document.getElementById('cartSidebar').classList.remove('open'); document.getElementById('cartOverlay').classList.remove('open'); 
+  document.querySelector('[data-nav="track"]').click(); 
+  updateOrderTracker(newOrder); 
+  showToast('Order placed! 🎉', 'success');
+  updateOrderHistoryList();
+  setTimeout(() => { showScratchCard(); }, 500);
+}
+
+function initTrackerMap(){ 
+  const mapContainer = document.getElementById('trackerMap');
+  if(!mapContainer) return;
+  if(currentMap) { currentMap.remove(); currentMap = null; }
+  if(mapContainer.offsetParent !== null){ 
+    setTimeout(() => {
+      try {
+        currentMap = L.map('trackerMap').setView([28.6139, 77.2090], 13);
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '&copy; OpenStreetMap', maxZoom: 19 }).addTo(currentMap);
+        L.marker([28.6139, 77.2090]).addTo(currentMap).bindPopup('📍 KiranaAI Store').openPopup();
+        L.marker([28.6000, 77.2300]).addTo(currentMap).bindPopup('🏠 Your Location');
+        L.polyline([[28.6139, 77.2090], [28.6000, 77.2300]], { color: '#22c55e', weight: 4, opacity: 0.8, dashArray: '10, 10' }).addTo(currentMap);
+        currentMap.fitBounds([[28.6139, 77.2090], [28.6000, 77.2300]]);
+        setTimeout(() => currentMap.invalidateSize(), 100);
+      } catch(e) { console.log("Map error:", e); }
+    }, 200);
+  } 
+}
+
+function updateOrderTracker(order){ 
+  if(!order) return; 
+  currentOrder=order; 
+  document.getElementById('trackerOrderId').innerHTML=`#${order.id}`; 
+  const sm={'pending':'placed','accepted':'accepted','packed':'packed','out_for_delivery':'delivery'}; 
+  const cs=sm[order.status]||'placed'; 
+  document.querySelectorAll('.tracker-step').forEach(step=>{ 
+    step.classList.remove('completed', 'active');
+    const ss=step.dataset.status; 
+    if(ss===cs) step.classList.add('active'); 
+    else if((ss==='placed' && (cs==='accepted'||cs==='packed'||cs==='delivery')) || 
+            (ss==='accepted' && (cs==='packed'||cs==='delivery')) || 
+            (ss==='packed' && cs==='delivery')) step.classList.add('completed'); 
+  }); 
+  const ot=new Date(order.timestamp||Date.now()); 
+  document.getElementById('placedTime').innerHTML=ot.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}); 
+  if(order.status==='out_for_delivery'){ 
+    document.getElementById('acceptedTime').innerHTML=new Date(ot.getTime()+2*60000).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
+    document.getElementById('packedTime').innerHTML=new Date(ot.getTime()+5*60000).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
+    document.getElementById('deliveryTime').innerHTML=new Date(ot.getTime()+10*60000).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
+    document.getElementById('animatedTracker')?.classList.remove('hidden');
+    document.getElementById('cancelOrderBtn')?.classList.add('hidden');
+    initTrackerMap();
+    startDeliveryAnimation();
+  } else { 
+    document.getElementById('animatedTracker')?.classList.add('hidden');
+    stopDeliveryAnimation();
+    if(order.status==='pending'||order.status==='accepted'){ 
+      document.getElementById('cancelOrderBtn')?.classList.remove('hidden');
+      if(order.status==='accepted'){
+        document.getElementById('acceptedTime').innerHTML=new Date(ot.getTime()+2*60000).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
+      }
+      if(order.status==='packed'){
+        document.getElementById('acceptedTime').innerHTML=new Date(ot.getTime()+2*60000).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
+        document.getElementById('packedTime').innerHTML=new Date(ot.getTime()+5*60000).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
+      }
+    } else { 
+      document.getElementById('cancelOrderBtn')?.classList.add('hidden'); 
+    } 
+  } 
+}
+
+// Animated Delivery Functions
+let animationInterval = null;
+let countdownInterval = null;
+let remainingSeconds = 600;
+
+function startDeliveryAnimation() {
+  const animatedTracker = document.getElementById('animatedTracker');
+  const movingScooter = document.getElementById('movingScooter');
+  const trackerProgress = document.getElementById('trackerProgress');
+  if(!animatedTracker) return;
+  animatedTracker.classList.remove('hidden');
+  if(movingScooter) movingScooter.style.left = '0%';
+  if(trackerProgress) trackerProgress.style.width = '0%';
+  remainingSeconds = 600;
+  updateTimerDisplay();
+  if(countdownInterval) clearInterval(countdownInterval);
+  countdownInterval = setInterval(() => {
+    if(remainingSeconds > 0) {
+      remainingSeconds--;
+      updateTimerDisplay();
+    } else {
+      clearInterval(countdownInterval);
+      if(movingScooter) movingScooter.style.left = '100%';
+      if(trackerProgress) trackerProgress.style.width = '100%';
+      showToast('🎉 Your order has been delivered! 🎉', 'success');
+      canvasConfetti({ particleCount: 200, spread: 100, origin: { y: 0.6 } });
+    }
+  }, 1000);
+  let startTime = null;
+  const duration = 10000;
+  function animateScooter(timestamp) {
+    if(!startTime) startTime = timestamp;
+    const elapsed = timestamp - startTime;
+    const progress = Math.min(elapsed / duration, 1);
+    if(movingScooter) movingScooter.style.left = (progress * 100) + '%';
+    if(trackerProgress) trackerProgress.style.width = (progress * 100) + '%';
+    if(progress < 1) requestAnimationFrame(animateScooter);
+  }
+  if(animationInterval) cancelAnimationFrame(animationInterval);
+  animationInterval = requestAnimationFrame(animateScooter);
+}
+
+function updateTimerDisplay() {
+  const minutes = Math.floor(remainingSeconds / 60);
+  const seconds = remainingSeconds % 60;
+  const minutesSpan = document.getElementById('timerMinutes');
+  const secondsSpan = document.getElementById('timerSeconds');
+  if(minutesSpan) minutesSpan.innerText = minutes;
+  if(secondsSpan) secondsSpan.innerText = seconds.toString().padStart(2, '0');
+}
+
+function stopDeliveryAnimation() {
+  if(animationInterval) { cancelAnimationFrame(animationInterval); animationInterval = null; }
+  if(countdownInterval) { clearInterval(countdownInterval); countdownInterval = null; }
+  const animatedTracker = document.getElementById('animatedTracker');
+  if(animatedTracker) animatedTracker.classList.add('hidden');
+}
+
+function cancelOrder(){ if(currentOrder && confirm('Cancel order?')){ updateOrderStatus(currentOrder.id,'cancelled'); currentOrder.status='cancelled'; updateOrderTracker(currentOrder); showToast('Order cancelled'); } }
+
+function updateOrderHistoryList(){ const orders=getAllOrders(); const phone=document.getElementById('profilePhone')?.innerText; const userOrders=phone?orders.filter(o=>o.phone===phone):orders.slice(0,5); const container=document.getElementById('orderHistoryList'); if(userOrders.length===0){ container.innerHTML='<p class="text-center text-white/50 py-4">No orders</p>'; return; } container.innerHTML=userOrders.map(o=>`<div class="bg-white/10 rounded-xl p-3"><div class="flex justify-between"><span class="text-xs">${o.id}</span><span class="text-xs">${o.orderTime}</span></div><p class="font-semibold text-white">${o.customerName}</p><p class="text-xs text-white/60">${o.items.length} items</p><div class="flex justify-between mt-2"><span class="text-xs">${o.status}</span><button onclick="showRatingModal('${o.id}')" class="text-yellow-400 text-xs">Rate</button></div></div>`).join(''); }
+
+function showRatingModal(orderId){ currentReviewOrderId=orderId; selectedRating=0; document.getElementById('ratingModal').classList.add('active'); document.querySelectorAll('.star').forEach(s=>{ s.onclick=(e)=>{ selectedRating=parseInt(e.target.dataset.rating); document.querySelectorAll('.star').forEach(star=>{ const r=parseInt(star.dataset.rating); star.className=r<=selectedRating?'fas fa-star text-yellow-400':'far fa-star text-yellow-400'; }); }; }); }
+function submitReview(){ if(selectedRating===0){ showToast('Select rating!','warning'); return; } const reviews=JSON.parse(localStorage.getItem('kirana_reviews')||'[]'); reviews.push({orderId:currentReviewOrderId,rating:selectedRating,review:document.getElementById('reviewText').value,date:new Date().toLocaleString(),customerName:document.getElementById('profileName')?.innerText||'Customer'}); localStorage.setItem('kirana_reviews',JSON.stringify(reviews)); document.getElementById('ratingModal').classList.remove('active'); document.getElementById('reviewText').value=''; showToast('Thank you for review!'); updateUserReviewsList(); }
+function updateUserReviewsList(){ const reviews=JSON.parse(localStorage.getItem('kirana_reviews')||'[]'); const name=document.getElementById('profileName')?.innerText; const userReviews=name?reviews.filter(r=>r.customerName===name):reviews.slice(0,5); const container=document.getElementById('userReviewsList'); if(userReviews.length===0){ container.innerHTML='<p class="text-center text-white/50 py-4">No reviews</p>'; return; } container.innerHTML=userReviews.map(r=>`<div class="bg-white/10 rounded-xl p-3"><div class="flex text-yellow-400 text-sm">${'★'.repeat(r.rating)}${'☆'.repeat(5-r.rating)}</div><p class="text-sm text-white/80 mt-1">${r.review||'No review'}</p><p class="text-xs text-white/50 mt-1">${r.date}</p></div>`).join(''); }
+
+function loadAddresses(){ const adds=JSON.parse(localStorage.getItem('kirana_addresses')||'[]'); const container=document.getElementById('savedAddressesList'); if(adds.length===0){ container.innerHTML='<p class="text-center text-white/50 py-2">No saved addresses</p>'; return; } container.innerHTML=adds.map(a=>`<div class="flex justify-between p-3 bg-white/10 rounded-xl"><div><i class="fas fa-home text-green-400 mr-2"></i><span class="font-medium text-white">${a.label}</span><p class="text-xs text-white/60 mt-1">${a.address.substring(0,50)}</p></div><button onclick="deleteAddress('${a.label}')" class="text-red-400"><i class="fas fa-trash"></i></button></div>`).join(''); }
+function deleteAddress(label){ let a=JSON.parse(localStorage.getItem('kirana_addresses')||'[]'); a=a.filter(ad=>ad.label!==label); localStorage.setItem('kirana_addresses',JSON.stringify(a)); loadAddresses(); showToast('Address deleted'); }
+function saveNewAddress(){ const l=document.getElementById('addrLabel').value.trim(), a=document.getElementById('addrText').value.trim(); if(!l||!a){ showToast('Fill all fields!','warning'); return; } const adds=JSON.parse(localStorage.getItem('kirana_addresses')||'[]'); if(adds.find(ad=>ad.label===l)){ showToast('Label exists!','warning'); return; } adds.push({label:l,address:a,date:new Date().toISOString()}); localStorage.setItem('kirana_addresses',JSON.stringify(adds)); document.getElementById('addressModal').classList.remove('active'); document.getElementById('addrLabel').value=''; document.getElementById('addrText').value=''; loadAddresses(); showToast('Address saved!'); }
+
+function renderMerchantOrders(){ 
+  const orders=getAllOrders(); 
+  let f=merchantFilter==='all'?orders:orders.filter(o=>o.status===merchantFilter); 
+  document.getElementById('merchantTotalOrders').innerText=orders.length; 
+  document.getElementById('merchantPendingOrders').innerText=orders.filter(o=>o.status==='pending').length; 
+  document.getElementById('merchantDeliveredOrders').innerText=orders.filter(o=>o.status==='out_for_delivery').length; 
+  if(f.length===0){ document.getElementById('merchantOrdersList').innerHTML='<div class="col-span-full text-center py-12 text-white/50">No orders</div>'; return; } 
+  document.getElementById('merchantOrdersList').innerHTML=f.map(o=>{ 
+    const total=o.items.reduce((s,i)=>s+(i.price*(parseFloat(i.qty)||1)),0); 
+    return `<div class="order-card p-4"><div><span class="text-xs bg-white/20 px-2 py-0.5 rounded">${o.id}</span><p class="font-semibold text-white">${o.customerName}</p><p class="text-xs text-white/60">${o.phone}</p><p class="text-xs text-white/60">${o.address}</p></div><div class="mt-2 text-xs text-white/60">${o.items.map(i=>i.name).join(', ')}</div><p class="text-sm font-semibold text-white mt-1">₹${total.toFixed(2)}</p><div class="flex gap-2 mt-3"><button onclick="updateOrderStatus('${o.id}','accepted')" class="flex-1 ${o.status!=='pending'?'bg-white/10 cursor-not-allowed':'bg-amber-500 hover:bg-amber-600'} text-white px-2 py-1 rounded-lg text-xs" ${o.status!=='pending'?'disabled':''}>Accept</button><button onclick="updateOrderStatus('${o.id}','packed')" class="flex-1 ${(o.status!=='accepted'&&o.status!=='pending')?'bg-white/10 cursor-not-allowed':'bg-blue-500 hover:bg-blue-600'} text-white px-2 py-1 rounded-lg text-xs" ${(o.status!=='accepted'&&o.status!=='pending')?'disabled':''}>Pack</button><button onclick="updateOrderStatus('${o.id}','out_for_delivery')" class="flex-1 ${o.status!=='packed'?'bg-white/10 cursor-not-allowed':'bg-green-500 hover:bg-green-600'} text-white px-2 py-1 rounded-lg text-xs" ${o.status!=='packed'?'disabled':''}>Deliver</button><button onclick="addToKhataFromOrder('${escapeHtml(o.customerName)}','${o.phone}',${total},'${o.id}')" class="btn-khata text-white px-2 py-1 rounded-lg text-xs"><i class="fas fa-book mr-1"></i>Add to Khata</button></div></div>`; 
+  }).join(''); 
+}
+
+function addToKhataFromOrder(customerName, customerPhone, amount, orderId) { addToKhata(customerName, customerPhone, amount, orderId); }
+
+function addCategory(){ const n=document.getElementById('newCatName').value.trim(); if(!n){ showToast('Enter name!','warning'); return; } if(categories.find(c=>c.name===n)){ showToast('Category exists!','warning'); return; } categories.push({id:'cat_'+Date.now(),name:n,icon:'fa-tag'}); saveData(); renderCategories(); renderProducts(); document.getElementById('newCatName').value=''; showToast('Category added!'); }
+function deleteCategory(id){ const cat=categories.find(c=>c.id===id); if(!cat||cat.name==='All'){ showToast('Cannot delete All','warning'); return; } if(products.some(p=>p.category===cat.name)){ showToast('Remove products first!','warning'); return; } categories=categories.filter(c=>c.id!==id); saveData(); renderCategories(); renderProducts(); showToast('Category deleted'); }
+function addProduct(){ const n=document.getElementById('prodName').value.trim(), p=parseFloat(document.getElementById('prodPrice').value), u=document.getElementById('prodUnit').value.trim(), m=parseFloat(document.getElementById('prodMrp').value), cat=document.getElementById('prodCategory').value, st=document.getElementById('prodStock').value==='true'; if(!n||!p||!u){ showToast('Fill required fields!','warning'); return; } products.push({id:Date.now(),name:n,price:p,unit:u,category:cat,inStock:st,mrp:m||p+Math.round(p*0.1),image:'fa-box'}); saveData(); renderProducts(); renderCategories(); document.getElementById('prodName').value=''; document.getElementById('prodPrice').value=''; document.getElementById('prodUnit').value=''; document.getElementById('prodMrp').value=''; showToast('Product added!'); }
+function editProduct(id){ const p=products.find(pr=>pr.id===id); if(!p) return; const n=prompt('New name:',p.name); if(!n) return; const pr=parseFloat(prompt('New price:',p.price)); if(isNaN(pr)) return; p.name=n; p.price=pr; saveData(); renderProducts(); renderCategories(); showToast('Product updated!'); }
+function deleteProduct(id){ if(confirm('Delete product?')){ products=products.filter(p=>p.id!==id); saveData(); renderProducts(); renderCategories(); showToast('Product deleted'); } }
+
+function detectLocation(){ if(!navigator.geolocation){ showToast('Not supported'); return; } navigator.geolocation.getCurrentPosition(async(p)=>{ try{ const r=await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${p.coords.latitude}&lon=${p.coords.longitude}&zoom=18`); const d=await r.json(); document.getElementById('deliveryAddress').innerHTML=d.display_name.split(',').slice(0,3).join(','); showToast('Location detected!'); }catch(e){ showToast('Location detected!'); } },()=>{ showToast('Allow location'); }); }
+
+function showToast(msg,t='success'){ const d=document.createElement('div'); d.className=`fixed bottom-24 left-1/2 transform -translate-x-1/2 z-50 px-5 py-2 rounded-full shadow-lg text-white text-sm ${t==='success'?'bg-green-500':'bg-orange-500'} toast`; d.innerText=msg; document.body.appendChild(d); setTimeout(()=>d.remove(),2500); }
+function showSection(section){ 
+  document.getElementById('shopSection')?.classList.toggle('hidden',section!=='shop'); 
+  document.getElementById('trackerSection')?.classList.toggle('hidden',section!=='track'); 
+  document.getElementById('merchantSection')?.classList.toggle('hidden',section!=='merchant'); 
+  document.getElementById('profileSection')?.classList.toggle('hidden',section!=='profile');
+  document.getElementById('splitScreenSection')?.classList.toggle('hidden',section!=='shop');
+  document.querySelectorAll('.nav-item').forEach(i=>i.classList.remove('active')); 
+  document.querySelector(`.nav-item[data-nav="${section}"]`).classList.add('active'); 
+  if(section==='track' && currentOrder) updateOrderTracker(currentOrder); 
+  if(section==='merchant') renderMerchantOrders(); 
+  if(section==='profile'){ updateOrderHistoryList(); updateUserReviewsList(); loadAddresses(); loadLoyaltyPoints(); } 
+}
+function initDarkMode(){ if(localStorage.getItem('theme')==='dark') document.body.classList.add('dark-mode'); document.getElementById('themeToggle')?.addEventListener('click',()=>{ document.body.classList.toggle('dark-mode'); localStorage.setItem('theme',document.body.classList.contains('dark-mode')?'dark':'light'); const icon=document.getElementById('themeIcon'); const text=document.getElementById('themeText'); if(document.body.classList.contains('dark-mode')){ icon.className='fas fa-sun'; text.innerText='Light'; }else{ icon.className='fas fa-moon'; text.innerText='Dark'; } }); }
+let lang='en'; function toggleLang(){ lang=lang==='en'?'hi':'en'; document.getElementById('langToggle').innerText=lang==='en'?'हिंदी':'English'; showToast(lang==='en'?'English':'हिंदी'); }
+
+function getUsers(){ const u=localStorage.getItem('kirana_users'); if(!u){ const d=[{name:"Ramesh Merchant",phone:"9999999999",password:"merchant123",type:"merchant"},{name:"Sunita Customer",phone:"9876543210",password:"customer123",type:"customer"}]; localStorage.setItem('kirana_users',JSON.stringify(d)); return d; } return JSON.parse(u); }
+function login(p,c){ const u=getUsers().find(u=>u.phone===p&&u.password===c); if(u){ localStorage.setItem('kirana_current_user',JSON.stringify(u)); return{success:true,user:u}; } return{success:false,message:"Invalid!"}; }
+function signup(n,p,c){ const u=getUsers(); if(u.find(u=>u.phone===p)) return{success:false,message:"User exists!"}; if(!/^\d{10}$/.test(p)) return{success:false,message:"Invalid phone!"}; if(c.length<6) return{success:false,message:"Password too short!"}; const nu={name:n,phone:p,password:c,type:"customer"}; u.push(nu); localStorage.setItem('kirana_users',JSON.stringify(u)); localStorage.setItem('kirana_current_user',JSON.stringify(nu)); return{success:true,user:nu}; }
+function showDashboard(user){ document.getElementById('authSection').classList.add('hidden'); document.getElementById('appContent').classList.remove('hidden'); document.getElementById('profileName').innerText=user.name; document.getElementById('profilePhone').innerText=user.phone; showSection('shop'); updateOrderHistoryList(); updateUserReviewsList(); loadAddresses(); loadLoyaltyPoints(); initBudgetPredictor(); loadKhataData(); loadTemplates(); }
+function showLoginForm(){ document.getElementById('loginForm').classList.remove('hidden'); document.getElementById('signupForm').classList.add('hidden'); document.getElementById('formTitle').innerText='Welcome Back!'; document.getElementById('formSubtitle').innerText='Login to your account'; }
+
+// Khata panel toggle
+document.getElementById('merchantOrdersTab')?.addEventListener('click', () => {
+  document.getElementById('merchantOrdersPanel').classList.remove('hidden');
+  document.getElementById('merchantKhataPanel').classList.add('hidden');
+  document.getElementById('merchantOrdersTab').className = 'px-4 py-2 rounded-t-xl text-white font-semibold border-b-2 border-green-500';
+  document.getElementById('merchantKhataTab').className = 'px-4 py-2 rounded-t-xl text-white/70 font-semibold hover:text-white transition';
+});
+document.getElementById('merchantKhataTab')?.addEventListener('click', () => {
+  document.getElementById('merchantOrdersPanel').classList.add('hidden');
+  document.getElementById('merchantKhataPanel').classList.remove('hidden');
+  document.getElementById('merchantKhataTab').className = 'px-4 py-2 rounded-t-xl text-white font-semibold border-b-2 border-green-500';
+  document.getElementById('merchantOrdersTab').className = 'px-4 py-2 rounded-t-xl text-white/70 font-semibold hover:text-white transition';
+  renderKhataTable();
+});
+document.getElementById('khataSearch')?.addEventListener('input', () => renderKhataTable());
+
+window.receivePayment = receivePayment;
+window.addToKhataFromOrder = addToKhataFromOrder;
+window.showHighlightForItem = showHighlightForItem;
+window.addToCartFromSplit = addToCartFromSplit;
+window.addTemplateToCart = addTemplateToCart;
+window.editTemplate = editTemplate;
+window.deleteTemplate = deleteTemplate;
+
+document.getElementById('closeCartBtn')?.addEventListener('click',()=>{ document.getElementById('cartSidebar').classList.remove('open'); document.getElementById('cartOverlay').classList.remove('open'); });
+document.getElementById('floatingCart')?.addEventListener('click',()=>{ document.getElementById('cartSidebar').classList.add('open'); document.getElementById('cartOverlay').classList.add('open'); });
+document.getElementById('cartOverlay')?.addEventListener('click',()=>{ document.getElementById('cartSidebar').classList.remove('open'); document.getElementById('cartOverlay').classList.remove('open'); });
+document.getElementById('checkoutBtn')?.addEventListener('click',placeOrder);
+document.getElementById('whatsappShareBtn')?.addEventListener('click',shareCartOnWhatsApp);
+document.getElementById('detectLocationBtn')?.addEventListener('click',detectLocation);
+document.getElementById('langToggle')?.addEventListener('click',toggleLang);
+document.getElementById('searchInput')?.addEventListener('input',(e)=>{ searchTerm=e.target.value; renderProducts(); updateBudgetUI(); });
+document.getElementById('cancelOrderBtn')?.addEventListener('click',cancelOrder);
+document.getElementById('merchantFilter')?.addEventListener('change',(e)=>{ merchantFilter=e.target.value; renderMerchantOrders(); });
+document.getElementById('viewOrderHistoryBtn')?.addEventListener('click',updateOrderHistoryList);
+document.getElementById('writeReviewBtn')?.addEventListener('click',()=>{ const o=getAllOrders().filter(o=>o.phone===document.getElementById('profilePhone')?.innerText && o.status==='out_for_delivery'); if(o.length===0){ showToast('No delivered orders!','warning'); return; } showRatingModal(o[0].id); });
+document.getElementById('submitReviewBtn')?.addEventListener('click',submitReview);
+document.getElementById('closeRatingBtn')?.addEventListener('click',()=>document.getElementById('ratingModal').classList.remove('active'));
+document.getElementById('addAddressBtn')?.addEventListener('click',()=>document.getElementById('addressModal').classList.add('active'));
+document.getElementById('saveAddrBtn')?.addEventListener('click',saveNewAddress);
+document.getElementById('closeAddrBtn')?.addEventListener('click',()=>document.getElementById('addressModal').classList.remove('active'));
+document.getElementById('openAdminBtn')?.addEventListener('click',()=>{ document.getElementById('adminModal').classList.add('active'); });
+document.getElementById('closeAdminBtn')?.addEventListener('click',()=>document.getElementById('adminModal').classList.remove('active'));
+document.getElementById('openTemplateManagerBtn')?.addEventListener('click', openTemplateManager);
+document.getElementById('closeTemplateManagerBtn')?.addEventListener('click', closeTemplateManager);
+document.getElementById('addTemplateItemBtn')?.addEventListener('click', () => addTemplateItemRow());
+document.getElementById('saveNewTemplateBtn')?.addEventListener('click', () => {
+  if(window.editingTemplateId) saveEditedTemplate();
+  else addNewTemplate();
+});
+document.getElementById('bargainBtn')?.addEventListener('click', applyBargainDiscount);
+document.getElementById('saveCatBtn')?.addEventListener('click',addCategory);
+document.getElementById('saveProdBtn')?.addEventListener('click',addProduct);
+document.getElementById('callRiderBtn')?.addEventListener('click',()=>{ showToast('📞 Calling delivery partner...','info'); setTimeout(()=>showToast('Rider is on the way!','success'),2000); });
+document.getElementById('whatsappTrackBtn')?.addEventListener('click',()=>{ if(currentOrder) shareCartOnWhatsApp(); });
+document.getElementById('closeScratchBtn')?.addEventListener('click', closeScratchCard);
+document.getElementById('closePaymentBtn')?.addEventListener('click',()=>document.getElementById('paymentModal').classList.remove('active'));
+document.querySelectorAll('.admin-tab').forEach(t=>{ t.addEventListener('click',()=>{ document.querySelectorAll('.admin-tab').forEach(ta=>ta.classList.remove('active')); t.classList.add('active'); document.getElementById('categoriesTab').classList.toggle('hidden',t.dataset.tab!=='categories'); document.getElementById('productsTab').classList.toggle('hidden',t.dataset.tab!=='products'); }); });
+document.getElementById('showSignupBtn')?.addEventListener('click',()=>{ document.getElementById('loginForm').classList.add('hidden'); document.getElementById('signupForm').classList.remove('hidden'); document.getElementById('formTitle').innerText='Create Account'; document.getElementById('formSubtitle').innerText='Sign up'; });
+document.getElementById('showLoginBtn')?.addEventListener('click',showLoginForm);
+document.getElementById('loginBtn')?.addEventListener('click',()=>{ const p=document.getElementById('loginPhone').value.trim(), c=document.getElementById('loginPassword').value; if(!p||!c){ showToast('Enter credentials!','warning'); return; } const r=login(p,c); if(r.success){ showToast(`Welcome ${r.user.name}!`); showDashboard(r.user); }else{ showToast(r.message,'error'); } });
+document.getElementById('signupBtn')?.addEventListener('click',()=>{ const n=document.getElementById('signupName').value.trim(), p=document.getElementById('signupPhone').value.trim(), c=document.getElementById('signupPassword').value, cf=document.getElementById('signupConfirmPassword').value; if(!n||!p||!c||!cf){ showToast('Fill all fields!','warning'); return; } if(c!==cf){ showToast('Passwords mismatch!','warning'); return; } const r=signup(n,p,c); if(r.success){ showToast(`Welcome ${n}!`); showDashboard(r.user); }else{ showToast(r.message,'error'); } });
+document.getElementById('logoutMainBtn')?.addEventListener('click',()=>{ localStorage.removeItem('kirana_current_user'); document.getElementById('authSection').classList.remove('hidden'); document.getElementById('appContent').classList.add('hidden'); showLoginForm(); showToast('Logged out!'); });
+document.getElementById('categoriesList')?.addEventListener('click',(e)=>{ const chip=e.target.closest('.category-card'); if(chip){ currentCategory=chip.dataset.cat; renderCategories(); renderProducts(); updateBudgetUI(); } });
+document.querySelectorAll('.nav-item').forEach(i=>{ i.addEventListener('click',()=>showSection(i.dataset.nav)); });
+
+function escapeHtml(str) { if(!str) return ''; return str.replace(/[&<>]/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;'})[m]); }
+
+new Swiper('.mySwiper', { autoplay: { delay: 3000 }, pagination: { el: '.swiper-pagination', clickable: true }, loop: true });
+
+initDarkMode();
+const su=localStorage.getItem('kirana_current_user');
+if(su){ const u=JSON.parse(su); showDashboard(u); }else{ document.getElementById('authSection').classList.remove('hidden'); document.getElementById('appContent').classList.add('hidden'); showLoginForm(); }
+renderCategories(); renderProducts(); updateCartUI();
+const lo=getAllOrders(); if(lo.length>0 && lo[0].status!=='cancelled' && lo[0].status!=='out_for_delivery') currentOrder=lo[0];
+</script>
+</body>
+</html>
